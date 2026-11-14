@@ -3,7 +3,7 @@
   "date": "2026-06-27",
   "discipline": "14.1",
   "format": "Straight Pool 14.1 — GBR_14.1 Experimental",
-  "sourceCsv": "legacy/reference_vm_joes_14_1.csv",
+  "sourceCsv": "legacy/VM_2026/14_1_VM_2026_Final_Results.csv",
   "sourceFrontendVersion": "unknown",
   "historicalDataConfidence": "Complete recorded match section and final table survive; calculated values remain compatibility evidence because the exact frontend/configuration revision is unknown.",
   "playerCount": 10,

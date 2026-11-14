@@ -1,50 +1,53 @@
 // Vereinsmeisterschaft 2026 — the real series configuration (RACK HUB
-// PLATFORM — PHASE 2). Pure data, built entirely from the generic
-// seriesModel.js primitives — nothing VM-2026-specific exists in that
-// module itself (see its own header's "Vereinsmeisterschaft 2026 must be
-// EXPRESSIBLE through this generic shape via configuration alone").
+// PLATFORM — PHASE 2, updated PHASE 3). Pure data, built entirely from the
+// generic seriesModel.js primitives.
 //
-// INVENTORY (see the Phase 2 report for the full repo-wide search): only
-// 3 of these 7 tournaments have ANY historical data in this repository —
-// `vm2026-9ball-1`, `vm2026-10ball-1`, `vm2026-14-1` (see
-// tests/fixtures/historical/vm-joes-{9-ball,10-ball,14-1}/ and
-// legacy/reference_vm_joes_*.csv). The other 4
-// (`vm2026-8ball-1`/`vm2026-8ball-2`/`vm2026-9ball-2`/`vm2026-10ball-2`)
-// are represented here as PLACEHOLDER slots only — their tournamentId and
-// discipline are real/stable, but no name, date, or result data for them
-// exists anywhere in this codebase. Nothing about them is invented beyond
-// the id/discipline the Series structure itself requires to exist at all.
+// INVENTORY (Phase 3): 5 of the 7 tournaments are complete and exported
+// under legacy/VM_2026/ (8-Ball P1, 9-Ball P1, 10-Ball P1, 14.1, 10-Ball
+// P2). 8-Ball P2 and 9-Ball P2 are unplayed: their slots keep a clearly
+// marked placeholder name and no result data is invented for them.
 //
-// This module defines STRUCTURE only — no TournamentResult data lives
-// here. See src/series/vm2026HistoricalResults.js for the 3 real
-// normalized results, and src/series/vm2026PlayerAliases.js for the
-// canonical player mapping across them.
+// CONFIRMED RULES (authoritative summary sheet legacy/VM_2026/JOES_VM_2026.csv),
+// all expressed as configuration of generic policies:
+//   - Master of the Joe's: SUM of per-event exported Prestige over all 7
+//     events; title awarded only when all 7 are complete.
+//   - 8/9/10-Ball Series: SUM of per-event Event Score (older exports'
+//     second "Rank" column) over the discipline's 2 events; Top 3 medals
+//     only when both are complete.
+//   - 14.1: standalone, ordered by tournament placement (ascending); Top 3
+//     medals as soon as the single event is complete.
+//   - Canaletto (GBR only, Prestige = No) is not part of this series at
+//     all, so it can never contribute to any competition here.
+// Equal totals: ordered by canonical player id only for a stable list —
+// not a sporting tie-break (see seriesStandings.js).
+//
+// This module defines STRUCTURE only — no TournamentResult data lives here.
 
+import { SUM_POLICY } from '../application/seriesScoring.js';
 import { createSeriesCompetition, createSeriesDefinition, createSeriesTournamentRef } from '../domain/seriesModel.js';
 
 // Real tournamentIds used throughout this phase's tests/normalizers —
 // kept as named exports so no other module has to retype/risk drifting
 // from these exact strings.
 export const VM2026_TOURNAMENT_IDS = {
-  EIGHT_BALL_1: 'vm2026-8ball-1',
-  EIGHT_BALL_2: 'vm2026-8ball-2',
-  NINE_BALL_1: 'vm2026-9ball-1', // REAL — tests/fixtures/historical/vm-joes-9-ball/
-  NINE_BALL_2: 'vm2026-9ball-2',
-  TEN_BALL_1: 'vm2026-10ball-1', // REAL — tests/fixtures/historical/vm-joes-10-ball/
-  TEN_BALL_2: 'vm2026-10ball-2',
-  FOURTEEN_ONE: 'vm2026-14-1' // REAL — tests/fixtures/historical/vm-joes-14-1/
+  EIGHT_BALL_1: 'vm2026-8ball-1', // REAL — legacy/VM_2026/8_Ball_VM_part_1_Final_Results.csv
+  EIGHT_BALL_2: 'vm2026-8ball-2', // not yet played
+  NINE_BALL_1: 'vm2026-9ball-1', // REAL — legacy/VM_2026/9_Ball_VM_2026___Part_1_Final_Results.csv
+  NINE_BALL_2: 'vm2026-9ball-2', // not yet played
+  TEN_BALL_1: 'vm2026-10ball-1', // REAL — legacy/VM_2026/VM_10_Ball___Part_1_Final_Results.csv
+  TEN_BALL_2: 'vm2026-10ball-2', // REAL — legacy/VM_2026/VM_10_Ball__Part_2__Final_Results.csv
+  FOURTEEN_ONE: 'vm2026-14-1' // REAL — legacy/VM_2026/14_1_VM_2026_Final_Results.csv
 };
 
 // `name` is a clear, honest placeholder (not an invented event title) for
-// the 4 slots with no historical data at all. The 3 real slots use the
-// REAL names from their metadata.json.
+// the 2 unplayed slots. The 5 real slots use the exported tournament name.
 export const vm2026Tournaments = () => [
-  createSeriesTournamentRef({ tournamentId: VM2026_TOURNAMENT_IDS.EIGHT_BALL_1, discipline: '8-Ball', name: 'UNKNOWN — no historical data available' }),
+  createSeriesTournamentRef({ tournamentId: VM2026_TOURNAMENT_IDS.EIGHT_BALL_1, discipline: '8-Ball', name: '8-Ball VM part 1' }),
   createSeriesTournamentRef({ tournamentId: VM2026_TOURNAMENT_IDS.EIGHT_BALL_2, discipline: '8-Ball', name: 'UNKNOWN — no historical data available' }),
   createSeriesTournamentRef({ tournamentId: VM2026_TOURNAMENT_IDS.NINE_BALL_1, discipline: '9-Ball', name: '9-Ball VM 2026 - Part 1' }),
   createSeriesTournamentRef({ tournamentId: VM2026_TOURNAMENT_IDS.NINE_BALL_2, discipline: '9-Ball', name: 'UNKNOWN — no historical data available' }),
   createSeriesTournamentRef({ tournamentId: VM2026_TOURNAMENT_IDS.TEN_BALL_1, discipline: '10-Ball', name: 'VM 10-Ball - Part 1' }),
-  createSeriesTournamentRef({ tournamentId: VM2026_TOURNAMENT_IDS.TEN_BALL_2, discipline: '10-Ball', name: 'UNKNOWN — no historical data available' }),
+  createSeriesTournamentRef({ tournamentId: VM2026_TOURNAMENT_IDS.TEN_BALL_2, discipline: '10-Ball', name: 'VM 10-Ball (Part 2)' }),
   createSeriesTournamentRef({ tournamentId: VM2026_TOURNAMENT_IDS.FOURTEEN_ONE, discipline: '14.1', name: '14.1 VM 2026' })
 ];
 
@@ -52,56 +55,46 @@ export const VM2026_PRESTIGE_COMPETITION_ID = 'vm2026-overall-prestige';
 export const VM2026_8BALL_RANK_COMPETITION_ID = 'vm2026-8ball-rank';
 export const VM2026_9BALL_RANK_COMPETITION_ID = 'vm2026-9ball-rank';
 export const VM2026_10BALL_RANK_COMPETITION_ID = 'vm2026-10ball-rank';
+export const VM2026_14_1_COMPETITION_ID = 'vm2026-14-1-placement';
+
+const sumOf = (metric) => ({ method: SUM_POLICY, params: { metric } });
+
+const eventScoreSeries = (id, name, tournamentIds) => createSeriesCompetition({
+  id,
+  name,
+  type: 'rank', // per-event "Event Score" (older exports: second "Rank" column)
+  tournamentIds,
+  scoringConfig: sumOf('eventScore'),
+  rankingConfig: { order: 'desc' },
+  awardConfig: { medalPositions: 3 }
+});
 
 export const vm2026Competitions = () => [
-  // All 7 tournaments feed the overall Prestige competition — this is
-  // what makes "Master of the Joe's" possible, including the standalone
-  // 14.1 event (section 4/9: 14.1 contributes to Prestige without ever
-  // belonging to a discipline Rank competition).
   createSeriesCompetition({
     id: VM2026_PRESTIGE_COMPETITION_ID,
     name: "Master of the Joe's",
     type: 'prestige',
     tournamentIds: Object.values(VM2026_TOURNAMENT_IDS),
-    // No Prestige formula has been confirmed for the generic platform yet
-    // — see the Phase 2 report's terminology map. 'method' names an
-    // AS-YET-UNREGISTERED policy; resolveTournamentContribution() reports
-    // any player without an explicit importedContributions override as
-    // unresolved rather than guessing (see seriesScoring.js).
-    scoringConfig: { method: 'vm2026-prestige-unconfirmed', params: {} },
-    awardConfig: { title: "Master of the Joe's", medalPositions: 1 }
+    scoringConfig: sumOf('prestige'),
+    rankingConfig: { order: 'desc' },
+    awardConfig: { title: "Master of the Joe's" }
   }),
+  eventScoreSeries(VM2026_8BALL_RANK_COMPETITION_ID, '8-Ball Series', [VM2026_TOURNAMENT_IDS.EIGHT_BALL_1, VM2026_TOURNAMENT_IDS.EIGHT_BALL_2]),
+  eventScoreSeries(VM2026_9BALL_RANK_COMPETITION_ID, '9-Ball Series', [VM2026_TOURNAMENT_IDS.NINE_BALL_1, VM2026_TOURNAMENT_IDS.NINE_BALL_2]),
+  eventScoreSeries(VM2026_10BALL_RANK_COMPETITION_ID, '10-Ball Series', [VM2026_TOURNAMENT_IDS.TEN_BALL_1, VM2026_TOURNAMENT_IDS.TEN_BALL_2]),
+  // 14.1 has NO discipline Rank competition. Its podium is a standalone
+  // one-event competition ordered by the tournament's own final placement,
+  // complete (medals awarded) as soon as that single tournament is — pure
+  // config, no discipline special case anywhere in the engine.
   createSeriesCompetition({
-    id: VM2026_8BALL_RANK_COMPETITION_ID,
-    name: '8-Ball Rank',
-    type: 'rank',
-    tournamentIds: [VM2026_TOURNAMENT_IDS.EIGHT_BALL_1, VM2026_TOURNAMENT_IDS.EIGHT_BALL_2],
-    scoringConfig: { method: 'vm2026-rank-unconfirmed', params: {} },
-    awardConfig: { medalPositions: 3 }
-  }),
-  createSeriesCompetition({
-    id: VM2026_9BALL_RANK_COMPETITION_ID,
-    name: '9-Ball Rank',
-    type: 'rank',
-    tournamentIds: [VM2026_TOURNAMENT_IDS.NINE_BALL_1, VM2026_TOURNAMENT_IDS.NINE_BALL_2],
-    scoringConfig: { method: 'vm2026-rank-unconfirmed', params: {} },
-    awardConfig: { medalPositions: 3 }
-  }),
-  createSeriesCompetition({
-    id: VM2026_10BALL_RANK_COMPETITION_ID,
-    name: '10-Ball Rank',
-    type: 'rank',
-    tournamentIds: [VM2026_TOURNAMENT_IDS.TEN_BALL_1, VM2026_TOURNAMENT_IDS.TEN_BALL_2],
-    scoringConfig: { method: 'vm2026-rank-unconfirmed', params: {} },
+    id: VM2026_14_1_COMPETITION_ID,
+    name: '14.1',
+    type: 'placement',
+    tournamentIds: [VM2026_TOURNAMENT_IDS.FOURTEEN_ONE],
+    scoringConfig: sumOf('placement'),
+    rankingConfig: { order: 'asc' },
     awardConfig: { medalPositions: 3 }
   })
-  // Deliberately NO 14.1 Rank competition (section 4/9) — this is
-  // configuration ABSENCE, not an `if (discipline === '14.1')` special
-  // case anywhere in seriesModel.js/seriesScoring.js. 14.1 still has its
-  // OWN tournament-level podium (Top 3 medals) — that lives on the
-  // TournamentResult/standings of the single 14.1 event itself, never on
-  // the Series layer, since a single tournament's own placement is not a
-  // Series concept at all.
 ];
 
 export const vm2026Series = () => createSeriesDefinition({

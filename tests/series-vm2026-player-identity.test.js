@@ -43,23 +43,28 @@ test('every real cross-event name actually present in the fixtures resolves to a
     [VM2026_TOURNAMENT_IDS.FOURTEEN_ONE, names14_1]
   ];
 
-  aliases.forEach((alias) => {
+  // Phase 3: the alias table also covers 8-Ball P1 and 10-Ball P2 (checked
+  // against the legacy/VM_2026 exports in series-vm2026-summary-regression);
+  // here only the aliases for the 3 fixture-backed events are checked.
+  aliases.filter((alias) => byEvent.some(([tid]) => tid === alias.tournamentId)).forEach((alias) => {
     const [, names] = byEvent.find(([tid]) => tid === alias.tournamentId);
     assert.ok(names.includes(alias.sourceName), `alias claims "${alias.sourceName}" appears in ${alias.tournamentId}, but it is not in that fixture's real player list`);
   });
 });
 
-test('a player appearing in only ONE real event (no cross-event ambiguity to resolve) has no alias row, and resolves to null — never a guess', async () => {
-  const names9 = await loadPlayerNames('vm-joes-9-ball');
-  const names10 = await loadPlayerNames('vm-joes-10-ball');
-  const names14_1 = await loadPlayerNames('vm-joes-14-1');
-  const aliasedNames = new Set(vm2026PlayerAliases().map((a) => a.sourceName));
-
-  const singleEventOnly = names9.find((n) => !names10.includes(n) && !names14_1.includes(n) && !aliasedNames.has(n));
-  assert.ok(singleEventOnly, 'expected to find at least one 9-ball-only player for this test to be meaningful');
-
-  const resolved = resolveCanonicalPlayerId(vm2026PlayerAliases(), VM2026_TOURNAMENT_IDS.NINE_BALL_1, singleEventOnly);
-  assert.equal(resolved, null);
+test('Phase 3: every player in the fixture-backed events (single-event players included) has an explicit canonical mapping', async () => {
+  const aliases = vm2026PlayerAliases();
+  const byEvent = [
+    [VM2026_TOURNAMENT_IDS.NINE_BALL_1, await loadPlayerNames('vm-joes-9-ball')],
+    [VM2026_TOURNAMENT_IDS.TEN_BALL_1, await loadPlayerNames('vm-joes-10-ball')],
+    [VM2026_TOURNAMENT_IDS.FOURTEEN_ONE, await loadPlayerNames('vm-joes-14-1')]
+  ];
+  byEvent.forEach(([tid, names]) => names.forEach((name) => {
+    assert.ok(resolveCanonicalPlayerId(aliases, tid, name), `"${name}" in ${tid} has no canonical mapping`);
+  }));
+  // A single-event player (Paul Kühn, 9-Ball P1 only) does NOT resolve in an event they never played.
+  assert.ok(resolveCanonicalPlayerId(aliases, VM2026_TOURNAMENT_IDS.NINE_BALL_1, 'Paul Kühn'));
+  assert.equal(resolveCanonicalPlayerId(aliases, VM2026_TOURNAMENT_IDS.TEN_BALL_1, 'Paul Kühn'), null);
 });
 
 test('an unmapped/ambiguous name remains explicitly detectable as unresolved, never silently assigned', () => {

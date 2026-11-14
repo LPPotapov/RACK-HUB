@@ -1,0 +1,60 @@
+Tournament Name:,"VM 10-Ball (Part 2)"
+Date:,2026-10-04
+Format:,Fixed-Rack Pool
+Total Rounds:,4
+Total Players:,16
+Ranking System:,Rack Differential
+Prestige Score:,Enabled
+Event Score:,Enabled
+
+Placement,Name,R1,R2,R3,R4,Match Points,Prestige,Event Score,Games,Racks Won,Racks Lost,Rack Diff,Avg Performance,Start GBR,Final GBR,GBR Change
+1,"Paul Samuel Heim",1,0.5,1,1,3.5,81,82,4,23,9,14,1957,1731,1769,+38
+2,"Paul Weißbach",1,1,1,0.5,3.5,81,77,4,21,11,10,1806,1762,1796,+34
+3,"Renato Tupas",1,0.5,1,0.5,3,74,70,4,21,11,10,1918,1715,1739,+24
+4,"Feras Abou Al Fadel",1,0,1,1,3,71,59,4,17,15,2,1523,1706,1690,-16
+5,"Carsten Gäbler",1,0,0.5,1,2.5,68,56,4,20,12,8,1691,1687,1687,+0
+6,"Richard Juros",1,1,0,0,2,62,45,4,18,14,4,1728,1809,1776,-33
+7,"Quang Anh Tran",0,1,0.5,0.5,2,63,41,4,16,16,0,1589,1536,1549,+13
+8,"Anton Schönberger",1,0.5,0,-,1.5,45,34,3,13,11,2,1599,1641,1630,-11
+9,"Greta Dahlmann",0,0.5,1,0,1.5,60,31,4,15,17,-2,1527,1352,1386,+34
+10,"Henry Zieger",0,1,0,0.5,1.5,57,32,4,14,18,-4,1558,1491,1501,+10
+11,"Thomas Dahlmann",1,0.5,0,0,1.5,56,32,4,14,18,-4,1551,1613,1592,-21
+12,"Conny Martin-Schwabe",0,0,1,0.5,1.5,57,31,4,14,18,-4,1464,1420,1423,+3
+13,"Henry Heim",0,0,1,0.5,1.5,55,27,4,7,17,-10,1179,1428,1409,-19
+14,"Sebastian Bellmann",0,0,0,1,1,50,21,4,7,17,-10,1384,1375,1349,-26
+15,"Roberto Stephan",0,1,0,-,1,42,18,3,7,17,-10,1144,1469,1446,-23
+16,"Christian Walter",0,0.5,-,-,0.5,25,12,2,5,11,-6,1379,1400,1393,-7
+
+Individual Matches
+Round,Table,Player A,Player B,A Racks,B Racks,A MP,B MP,A PERF,B PERF,A GBR Before,B GBR Before,A GBR Change,B GBR Change,A GBR After,B GBR After
+1,"304","Richard Juros","Henry Zieger",7,1,1,0,1770,1530,1809,1491,+2,-2,1811,1489
+1,"302","Paul Weißbach","Quang Anh Tran",5,3,1,0,1609,1689,1762,1536,+1,-1,1763,1535
+1,"303","Paul Samuel Heim","Roberto Stephan",8,0,1,0,2459,741,1731,1469,+7,-7,1738,1462
+1,"301","Renato Tupas","Henry Heim",8,0,1,0,2418,725,1715,1428,+6,-6,1721,1422
+1,"405","Feras Abou Al Fadel","Conny Martin-Schwabe",6,2,1,0,1577,1549,1706,1420,+1,-1,1707,1419
+1,"505","Carsten Gäbler","Christian Walter",7,1,1,0,1679,1408,1687,1400,+3,-3,1690,1397
+1,"506","Anton Schönberger","Sebastian Bellmann",6,2,1,0,1532,1484,1641,1375,+2,-2,1643,1373
+1,"507","Thomas Dahlmann","Greta Dahlmann",6,2,1,0,1509,1456,1613,1352,+2,-2,1615,1350
+2,"301","Paul Samuel Heim","Renato Tupas",4,4,0.5,0.5,1721,1738,1738,1721,-1,+1,1736,1722
+2,"304","Richard Juros","Carsten Gäbler",6,2,1,0,1848,1654,1811,1690,+10,-10,1821,1680
+2,"303","Paul Weißbach","Feras Abou Al Fadel",7,1,1,0,1986,1484,1763,1707,+18,-18,1781,1689
+2,"302","Anton Schönberger","Thomas Dahlmann",4,4,0.5,0.5,1615,1643,1643,1615,-2,+2,1640,1617
+2,"405","Quang Anh Tran","Conny Martin-Schwabe",5,3,1,0,1492,1462,1535,1419,+8,-8,1543,1411
+2,"505","Henry Zieger","Sebastian Bellmann",6,2,1,0,1531,1331,1489,1373,+10,-10,1499,1363
+2,"506","Greta Dahlmann","Christian Walter",4,4,0.5,0.5,1397,1350,1350,1397,+4,-4,1354,1393
+2,"507","Roberto Stephan","Henry Heim",5,3,1,0,1495,1389,1462,1422,+14,-14,1476,1408
+3,"505","Henry Heim",BYE,,,1,,,,1408,,0,,1408,
+3,"304","Richard Juros","Paul Weißbach",3,5,0,1,1708,1895,1821,1781,-21,+21,1800,1802
+3,"301","Paul Samuel Heim","Thomas Dahlmann",5,3,1,0,1691,1663,1736,1617,+8,-8,1744,1610
+3,"302","Renato Tupas","Anton Schönberger",5,3,1,0,1714,1649,1722,1640,+11,-11,1733,1630
+3,"303","Carsten Gäbler","Quang Anh Tran",4,4,0.5,0.5,1543,1680,1680,1543,-11,+11,1669,1554
+3,"405","Henry Zieger","Feras Abou Al Fadel",3,5,0,1,1616,1572,1499,1689,-3,+3,1496,1692
+3,"506","Roberto Stephan","Greta Dahlmann",2,6,0,1,1197,1634,1476,1354,-30,+30,1446,1384
+3,"507","Conny Martin-Schwabe","Sebastian Bellmann",5,3,1,0,1436,1338,1411,1363,+13,-13,1424,1349
+4,"301","Sebastian Bellmann",BYE,,,1,,,,1349,,0,,1349,
+4,"302","Paul Weißbach","Renato Tupas",4,4,0.5,0.5,1733,1802,1802,1733,-6,+6,1796,1739
+4,"303","Paul Samuel Heim","Richard Juros",6,2,1,0,1958,1587,1744,1800,+25,-25,1769,1776
+4,"304","Feras Abou Al Fadel","Greta Dahlmann",5,3,1,0,1457,1619,1692,1384,-2,+2,1690,1386
+4,"405","Carsten Gäbler","Thomas Dahlmann",7,1,1,0,1889,1390,1669,1610,+17,-17,1687,1592
+4,"505","Quang Anh Tran","Henry Zieger",4,4,0.5,0.5,1496,1554,1554,1496,-5,+5,1549,1501
+4,"506","Conny Martin-Schwabe","Henry Heim",4,4,0.5,0.5,1408,1424,1424,1408,-1,+1,1423,1409

@@ -295,6 +295,16 @@ Proves the full canonical command chain executes correctly through BOTH directio
 
 `npm test` currently passes 381/381 and `npm run build` passes.
 
+## CURRENT — Tournament series standings (VM2026 regression)
+
+The Series layer never recalculates tournament values. Each tournament (or its exact historical export) supplies placement, Prestige and Rank/Event Score on its `TournamentResult`. A `SeriesCompetition` only **sums** one configured metric across its configured tournaments: `scoringConfig: { method: 'sum', params: { metric } }`, where `metric` is `prestige`, `eventScore` (the canonical field for older exports' second "Rank" column and newer "Event Score") or `placement` (for a standalone one-event podium, `rankingConfig.order: 'asc'`). A player gets one Event for each tournament they have a value in. Non-participation adds nothing. There is no averaging and no best-N selection. A competition is complete once every configured tournament has a result. Medals (`awardConfig.medalPositions`) and the title (`awardConfig.title`) are awarded only once the competition is complete; standings shown before that are marked provisional.
+
+Code: `src/application/seriesStandings.js` (aggregation, completion, awards), `src/application/seriesScoring.js` (`sum` policy), `src/series/bbsResultsExport.js` (generic BBS Final Results CSV → `TournamentResult`), `src/series/vm2026.js` and `src/series/vm2026PlayerAliases.js` (configuration only).
+
+**Regression oracle:** `legacy/VM_2026/JOES_VM_2026.csv`, the authoritative summary sheet. It is parsed only by the test helper `tests/helpers/vm2026SummarySheet.js` and never by `src/`. `tests/series-vm2026-summary-regression.test.js` normalizes the five completed exports in `legacy/VM_2026/` (8-Ball P1, 9-Ball P1, 10-Ball P1, 14.1, 10-Ball P2) and checks the result against every row of the summary sheet's Master of the Joe's, 8-Ball, 9-Ball, 10-Ball and 14.1 tables, its all-players cross-tab and its source block.
+
+**Ordering:** standings sort by cumulative total (descending by default; `rankingConfig.order: 'asc'` for a placement podium), then by canonical player ID ascending. The ID fallback exists only to give a stable, deterministic list when totals are equal. It is not a sporting tie-break. Placement, best finish, latest result, head-to-head, GBR, MP and event count are deliberately not used. With this rule the engine reproduces the summary sheet's order for all seven equal-total groups, with no historical ordering injected.
+
 ## FUTURE — Reference tournament / golden master
 
 Not required to close M1. A completed historical tournament replayed end-to-end

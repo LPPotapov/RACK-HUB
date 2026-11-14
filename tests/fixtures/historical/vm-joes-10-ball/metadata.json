@@ -2,7 +2,7 @@
   "tournamentName": "VM 10-Ball - Part 1",
   "date": "2026-05-31",
   "discipline": "10Ball",
-  "sourceCsv": "legacy/reference_vm_joes_10ball_1.csv",
+  "sourceCsv": "legacy/VM_2026/VM_10_Ball___Part_1_Final_Results.csv",
   "sourceFrontendVersion": "unknown",
   "historicalDataConfidence": "Final-table evidence only; no individual match history survives.",
   "playerCount": 19,

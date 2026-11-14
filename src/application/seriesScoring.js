@@ -1,9 +1,10 @@
 // Series scoring-policy BOUNDARY (RACK HUB PLATFORM — PHASE 1/2, section 5).
 //
-// We have NOT finalized the actual Prestige/Rank formulas for the generic
-// platform yet. This module does not invent any — it defines the clean
-// seam a real formula plugs into next, and the two pieces of behavior that
-// ARE settled now:
+// Phase 3 settled the series rule: a competition SUMS a per-event metric
+// (Prestige, Rank/Event Score, placement) that the tournament itself
+// produced — the series never recalculates it (see the generic 'sum'
+// policy at the bottom of this file). This module also keeps these
+// Phase 1/2 guarantees:
 //   1. an explicit, imported contribution always wins over a computed one
 //      (section 5/8);
 //   2. a contribution is resolved PER PLAYER, never as one undifferentiated
@@ -126,3 +127,36 @@ export const resolveCompetitionContributions = (competition, resultsByTournament
     if (!result) return { tournamentId, players: [], missing: true, reason: `no TournamentResult supplied for tournamentId "${tournamentId}"` };
     return { tournamentId, missing: false, players: resolveTournamentContributionsForAllPlayers(competition, result, policyRegistry) };
   });
+
+// =============================================================================
+// GENERIC SERIES POLICY (RACK HUB PLATFORM — PHASE 3)
+// =============================================================================
+//
+// The Series layer NEVER recalculates tournament values. Each tournament
+// engine (or, for historical events, its exact export) already produced
+// placement, Prestige and Rank/Event Score on its TournamentResult
+// standings. A series competition only SUMS one of those metrics:
+//
+//   scoringConfig: { method: 'sum', params: { metric } }
+//
+// metric 'prestige'   -> e.g. Master of the Joe's (cumulative Prestige)
+// metric 'eventScore' -> discipline Rank (canonical field for the older
+//                        exports' second "Rank" column and the newer
+//                        "Event Score" column — see bbsResultsExport.js)
+// metric 'placement'  -> a standalone one-event podium (ordered asc)
+//
+// Per event this policy returns the player's metric value; the summing
+// across events and the Events count live in seriesStandings.js. A missing
+// value returns undefined, which is reported as unresolved and never
+// counted (no participation, no contribution). No averaging, no dropped
+// results, no best-N.
+export const SUM_POLICY = 'sum';
+
+export const metricValuePolicy = (standingsRow, _tournamentResult, params = {}) => {
+  const value = standingsRow?.[params.metric];
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+};
+
+export const DEFAULT_SERIES_POLICY_REGISTRY = Object.freeze({
+  [SUM_POLICY]: metricValuePolicy
+});

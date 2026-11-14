@@ -1,55 +1,64 @@
-// Vereinsmeisterschaft 2026 — canonical player identity for the 3 real
-// historical events (RACK HUB PLATFORM — PHASE 2, section 5).
+// Vereinsmeisterschaft 2026 — canonical player identity for the 5 real
+// completed events (RACK HUB PLATFORM — PHASE 3; supersedes the Phase 2
+// 3-event table).
 //
-// METHOD: every player name was cross-referenced EXACTLY (byte-for-byte
-// string match) across the three real fixtures
-// (tests/fixtures/historical/vm-joes-{9-ball,10-ball,14-1}/). 16 distinct
-// people play in 2 or more of the 3 events, always under the IDENTICAL
-// spelling in every event they appear in. Every alias row below reflects
-// that exact-match cross-reference — no fuzzy/approximate matching was
-// used or is needed here (see playerIdentity.js's own "no fuzzy matching"
-// rule).
+// METHOD: every player name in the five exports under legacy/VM_2026/ was
+// cross-referenced EXACTLY after trimming surrounding whitespace, and
+// cross-checked against the 30 player rows of the authoritative summary
+// sheet legacy/VM_2026/JOES_VM_2026.csv. Every player has an alias row for
+// every event they played (a complete standings table needs every
+// participant mapped, not only multi-event ones).
 //
-// SPELLING-DISCREPANCY FINDING (section 5's explicit "report them" ask):
-// NONE found. The only name collisions across the 3 fixtures that are
-// NOT the same person are family members sharing a surname with
-// DIFFERENT first names — "Greta Dahlmann"/"Thomas Dahlmann"/"Viktoria
-// Dahlmann", "Henry Heim"/"Paul Samuel Heim", "Janoš Nuck"/"Michael
-// Nuck" — these are correctly kept as separate people (no alias row
-// merges them) and are not a spelling problem at all.
-//
-// Players appearing in only ONE of the 3 real events have no alias row
-// here — there is no cross-event ambiguity to resolve for them yet, and
-// playerIdentity.js's resolveCanonicalPlayerId() simply returns null for
-// them (not an error) until/unless they turn up in a future event too.
+// SPELLING-DISCREPANCY FINDINGS:
+//   - 8-Ball Part 1 exports "Peter Klepp " (trailing space). The raw name
+//     is preserved on the TournamentResult; alias lookup trims first
+//     (seriesStandings.js createAliasPlayerKeyResolver), so it maps to
+//     vm-player-peter-klepp. No other discrepancy found.
+//   - Family members sharing a surname ("Greta/Thomas/Viktoria Dahlmann",
+//     "Henry Heim"/"Paul Samuel Heim", "Janoš Nuck"/"Michael Nuck") are
+//     different people and are deliberately NOT merged.
+// No fuzzy matching is used anywhere (playerIdentity.js rule).
 
 import { createPlayerAlias } from '../domain/playerIdentity.js';
 import { VM2026_TOURNAMENT_IDS } from './vm2026.js';
 
-const { NINE_BALL_1, TEN_BALL_1, FOURTEEN_ONE } = VM2026_TOURNAMENT_IDS;
+const { EIGHT_BALL_1, NINE_BALL_1, TEN_BALL_1, TEN_BALL_2, FOURTEEN_ONE } = VM2026_TOURNAMENT_IDS;
 
-// [canonicalPlayerId, name, [tournamentIds the name appears in]] — derived
-// directly from the exact-match cross-reference described above.
-const MULTI_EVENT_PLAYERS = [
-  ['vm-player-anton-schoenberger', 'Anton Schönberger', [NINE_BALL_1, TEN_BALL_1]],
-  ['vm-player-carsten-gaebler', 'Carsten Gäbler', [NINE_BALL_1, TEN_BALL_1, FOURTEEN_ONE]],
-  ['vm-player-greta-dahlmann', 'Greta Dahlmann', [NINE_BALL_1, TEN_BALL_1]],
-  ['vm-player-henry-heim', 'Henry Heim', [NINE_BALL_1, TEN_BALL_1, FOURTEEN_ONE]],
-  ['vm-player-henry-zieger', 'Henry Zieger', [NINE_BALL_1, TEN_BALL_1, FOURTEEN_ONE]],
+// [canonicalPlayerId, canonical (trimmed) source name, [tournamentIds]]
+const PLAYERS = [
+  ['vm-player-anton-schoenberger', 'Anton Schönberger', [EIGHT_BALL_1, NINE_BALL_1, TEN_BALL_1, TEN_BALL_2]],
+  ['vm-player-carsten-gaebler', 'Carsten Gäbler', [EIGHT_BALL_1, NINE_BALL_1, TEN_BALL_1, FOURTEEN_ONE, TEN_BALL_2]],
+  ['vm-player-christian-walter', 'Christian Walter', [TEN_BALL_2]],
+  ['vm-player-conny-martin-schwabe', 'Conny Martin-Schwabe', [EIGHT_BALL_1, TEN_BALL_1, TEN_BALL_2]],
+  ['vm-player-dat-thang-vu', 'Dat Thang Vu', [EIGHT_BALL_1, NINE_BALL_1]],
+  ['vm-player-feras-abou-al-fadel', 'Feras Abou Al Fadel', [EIGHT_BALL_1, NINE_BALL_1, TEN_BALL_2]],
+  ['vm-player-greta-dahlmann', 'Greta Dahlmann', [EIGHT_BALL_1, NINE_BALL_1, TEN_BALL_1, TEN_BALL_2]],
+  ['vm-player-henry-heim', 'Henry Heim', [EIGHT_BALL_1, NINE_BALL_1, TEN_BALL_1, FOURTEEN_ONE, TEN_BALL_2]],
+  ['vm-player-henry-zieger', 'Henry Zieger', [EIGHT_BALL_1, NINE_BALL_1, TEN_BALL_1, FOURTEEN_ONE, TEN_BALL_2]],
   ['vm-player-janos-nuck', 'Janoš Nuck', [TEN_BALL_1, FOURTEEN_ONE]],
-  ['vm-player-leonid-potapov', 'Leonid Potapov', [NINE_BALL_1, TEN_BALL_1, FOURTEEN_ONE]],
-  ['vm-player-paul-samuel-heim', 'Paul Samuel Heim', [NINE_BALL_1, TEN_BALL_1, FOURTEEN_ONE]],
-  ['vm-player-paul-weissbach', 'Paul Weißbach', [NINE_BALL_1, TEN_BALL_1, FOURTEEN_ONE]],
-  ['vm-player-quang-anh-tran', 'Quang Anh Tran', [NINE_BALL_1, TEN_BALL_1, FOURTEEN_ONE]],
-  ['vm-player-renato-tupas', 'Renato Tupas', [NINE_BALL_1, TEN_BALL_1]],
-  ['vm-player-richard-juros', 'Richard Juros', [NINE_BALL_1, TEN_BALL_1, FOURTEEN_ONE]],
-  ['vm-player-roberto-stephan', 'Roberto Stephan', [NINE_BALL_1, TEN_BALL_1]],
-  ['vm-player-sebastian-bellmann', 'Sebastian Bellmann', [NINE_BALL_1, TEN_BALL_1]],
-  ['vm-player-thomas-dahlmann', 'Thomas Dahlmann', [NINE_BALL_1, TEN_BALL_1]],
-  ['vm-player-uwe-draeger', 'Uwe Draeger', [NINE_BALL_1, TEN_BALL_1]]
+  ['vm-player-leonid-potapov', 'Leonid Potapov', [EIGHT_BALL_1, NINE_BALL_1, TEN_BALL_1, FOURTEEN_ONE]],
+  ['vm-player-maik-schlegel', 'Maik Schlegel', [TEN_BALL_1]],
+  ['vm-player-mark-allner', 'Mark Allner', [EIGHT_BALL_1]],
+  ['vm-player-michael-nuck', 'Michael Nuck', [TEN_BALL_1]],
+  ['vm-player-minh-hanh-doan', 'Minh Hanh Doan', [EIGHT_BALL_1, NINE_BALL_1]],
+  ['vm-player-nico-droessler', 'Nico Drößler', [EIGHT_BALL_1, NINE_BALL_1]],
+  ['vm-player-oskar-roemer', 'Oskar Römer', [EIGHT_BALL_1, NINE_BALL_1]],
+  ['vm-player-paul-kuehn', 'Paul Kühn', [NINE_BALL_1]],
+  ['vm-player-paul-samuel-heim', 'Paul Samuel Heim', [EIGHT_BALL_1, NINE_BALL_1, TEN_BALL_1, FOURTEEN_ONE, TEN_BALL_2]],
+  ['vm-player-paul-weissbach', 'Paul Weißbach', [NINE_BALL_1, TEN_BALL_1, FOURTEEN_ONE, TEN_BALL_2]],
+  ['vm-player-peter-klepp', 'Peter Klepp', [EIGHT_BALL_1]],
+  ['vm-player-quang-anh-tran', 'Quang Anh Tran', [NINE_BALL_1, TEN_BALL_1, FOURTEEN_ONE, TEN_BALL_2]],
+  ['vm-player-renato-tupas', 'Renato Tupas', [NINE_BALL_1, TEN_BALL_1, TEN_BALL_2]],
+  ['vm-player-richard-juros', 'Richard Juros', [EIGHT_BALL_1, NINE_BALL_1, TEN_BALL_1, FOURTEEN_ONE, TEN_BALL_2]],
+  ['vm-player-roberto-stephan', 'Roberto Stephan', [EIGHT_BALL_1, NINE_BALL_1, TEN_BALL_1, TEN_BALL_2]],
+  ['vm-player-sebastian-bellmann', 'Sebastian Bellmann', [NINE_BALL_1, TEN_BALL_1, TEN_BALL_2]],
+  ['vm-player-stefan-loreck', 'Stefan Loreck', [FOURTEEN_ONE]],
+  ['vm-player-thomas-dahlmann', 'Thomas Dahlmann', [NINE_BALL_1, TEN_BALL_1, TEN_BALL_2]],
+  ['vm-player-uwe-draeger', 'Uwe Draeger', [NINE_BALL_1, TEN_BALL_1]],
+  ['vm-player-viktoria-dahlmann', 'Viktoria Dahlmann', [EIGHT_BALL_1, NINE_BALL_1]]
 ];
 
 export const vm2026PlayerAliases = () =>
-  MULTI_EVENT_PLAYERS.flatMap(([canonicalPlayerId, sourceName, tournamentIds]) =>
+  PLAYERS.flatMap(([canonicalPlayerId, sourceName, tournamentIds]) =>
     tournamentIds.map((tournamentId) => createPlayerAlias({ canonicalPlayerId, tournamentId, sourceName }))
   );

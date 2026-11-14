@@ -2,7 +2,7 @@
   "tournamentName": "9-Ball VM 2026 - Part 1",
   "date": "2026-04-13",
   "discipline": "9Ball",
-  "sourceCsv": "legacy/reference_vm_joes_9ball_1.csv",
+  "sourceCsv": "legacy/VM_2026/9_Ball_VM_2026___Part_1_Final_Results.csv",
   "sourceFrontendVersion": "unknown",
   "historicalDataConfidence": "Final-table evidence only; no individual match history survives.",
   "playerCount": 22,

@@ -43,7 +43,7 @@
 //   {
 //     id,
 //     name,
-//     type: 'prestige' | 'rank',
+//     type: 'prestige' | 'rank' | 'placement',
 //     tournamentIds: [tournamentId, ...],   // subset of the series' own
 //                                             // tournaments — see
 //                                             // validateSeriesDefinition()
@@ -62,6 +62,15 @@
 //                                               // fields optional/opaque
 //                                               // display config, not
 //                                               // scoring logic
+//     rankingConfig: { order }                // OPTIONAL (Phase 3).
+//                                               // order: 'desc' (default,
+//                                               // higher total ranks first)
+//                                               // or 'asc' (e.g. a
+//                                               // standalone placement
+//                                               // competition). Equal totals
+//                                               // are always ordered by
+//                                               // canonical player id — see
+//                                               // seriesStandings.js.
 //   }
 //
 // SeriesDefinition
@@ -74,19 +83,21 @@
 //     competitions: [SeriesCompetition]
 //   }
 
-export const COMPETITION_TYPES = ['prestige', 'rank'];
+export const COMPETITION_TYPES = ['prestige', 'rank', 'placement'];
+export const RANKING_ORDERS = ['desc', 'asc'];
 
 const isPlainObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export const createSeriesTournamentRef = ({ tournamentId, discipline, name }) => ({ tournamentId, discipline, name });
 
-export const createSeriesCompetition = ({ id, name, type, tournamentIds = [], scoringConfig, awardConfig }) => ({
+export const createSeriesCompetition = ({ id, name, type, tournamentIds = [], scoringConfig, awardConfig, rankingConfig }) => ({
   id,
   name,
   type,
   tournamentIds,
   scoringConfig,
-  awardConfig
+  awardConfig,
+  ...(rankingConfig !== undefined ? { rankingConfig } : {})
 });
 
 export const createSeriesDefinition = ({ id, name, season, tournaments = [], competitions = [] }) => ({
@@ -153,6 +164,15 @@ export const validateSeriesDefinition = (series) => {
       }
       if (!isPlainObject(c.scoringConfig) || typeof c.scoringConfig.method !== 'string' || c.scoringConfig.method.trim() === '') {
         errors.push(`competitions[${i}].scoringConfig.method is required and must be a non-empty string`);
+      }
+      if (c.rankingConfig !== undefined) {
+        if (!isPlainObject(c.rankingConfig)) {
+          errors.push(`competitions[${i}].rankingConfig must be an object when present`);
+        } else {
+          if (c.rankingConfig.order !== undefined && !RANKING_ORDERS.includes(c.rankingConfig.order)) {
+            errors.push(`competitions[${i}].rankingConfig.order must be one of ${RANKING_ORDERS.join(', ')}`);
+          }
+        }
       }
     });
   }

@@ -14,6 +14,7 @@ import {
   VM2026_8BALL_RANK_COMPETITION_ID,
   VM2026_9BALL_RANK_COMPETITION_ID,
   VM2026_PRESTIGE_COMPETITION_ID,
+  VM2026_14_1_COMPETITION_ID,
   VM2026_TOURNAMENT_IDS,
   vm2026Series
 } from '../src/series/vm2026.js';
@@ -51,31 +52,32 @@ test('each discipline Rank competition references exactly its own 2 tournaments'
   });
 });
 
-test('no 14.1 Rank competition exists, and no competition of any kind references the 14.1 tournament except the overall Prestige competition', () => {
+test('no 14.1 Rank competition exists; 14.1 is referenced only by the overall Prestige competition and its own standalone placement podium', () => {
   const series = vm2026Series();
   const rankCompetitions = series.competitions.filter((c) => c.type === 'rank');
   assert.equal(rankCompetitions.length, 3, 'exactly 3 Rank competitions (8/9/10-Ball)');
   rankCompetitions.forEach((c) => assert.ok(!c.tournamentIds.includes(VM2026_TOURNAMENT_IDS.FOURTEEN_ONE)));
 
   const referencing14_1 = series.competitions.filter((c) => c.tournamentIds.includes(VM2026_TOURNAMENT_IDS.FOURTEEN_ONE));
-  assert.deepEqual(referencing14_1.map((c) => c.id), [VM2026_PRESTIGE_COMPETITION_ID]);
+  assert.deepEqual(referencing14_1.map((c) => c.id), [VM2026_PRESTIGE_COMPETITION_ID, VM2026_14_1_COMPETITION_ID]);
+  const podium = referencing14_1[1];
+  assert.equal(podium.type, 'placement');
+  assert.deepEqual(podium.tournamentIds, [VM2026_TOURNAMENT_IDS.FOURTEEN_ONE]);
 });
 
-test('the 4 tournaments with no historical data are clearly marked, never given an invented name', () => {
+test('the 2 unplayed tournaments are clearly marked, never given an invented name', () => {
   const series = vm2026Series();
   const placeholderIds = new Set([
-    VM2026_TOURNAMENT_IDS.EIGHT_BALL_1,
     VM2026_TOURNAMENT_IDS.EIGHT_BALL_2,
-    VM2026_TOURNAMENT_IDS.NINE_BALL_2,
-    VM2026_TOURNAMENT_IDS.TEN_BALL_2
+    VM2026_TOURNAMENT_IDS.NINE_BALL_2
   ]);
   series.tournaments
     .filter((t) => placeholderIds.has(t.tournamentId))
     .forEach((t) => assert.match(t.name, /^UNKNOWN/));
 
-  // The 3 real slots use their REAL metadata.json tournament names, never
+  // The 5 completed slots use their REAL exported tournament names, never
   // the placeholder marker.
-  const realIds = new Set([VM2026_TOURNAMENT_IDS.NINE_BALL_1, VM2026_TOURNAMENT_IDS.TEN_BALL_1, VM2026_TOURNAMENT_IDS.FOURTEEN_ONE]);
+  const realIds = new Set([VM2026_TOURNAMENT_IDS.EIGHT_BALL_1, VM2026_TOURNAMENT_IDS.NINE_BALL_1, VM2026_TOURNAMENT_IDS.TEN_BALL_1, VM2026_TOURNAMENT_IDS.FOURTEEN_ONE, VM2026_TOURNAMENT_IDS.TEN_BALL_2]);
   series.tournaments
     .filter((t) => realIds.has(t.tournamentId))
     .forEach((t) => assert.doesNotMatch(t.name, /^UNKNOWN/));
