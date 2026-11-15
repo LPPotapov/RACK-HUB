@@ -305,6 +305,39 @@ Code: `src/application/seriesStandings.js` (aggregation, completion, awards), `s
 
 **Ordering:** standings sort by cumulative total (descending by default; `rankingConfig.order: 'asc'` for a placement podium), then by canonical player ID ascending. The ID fallback exists only to give a stable, deterministic list when totals are equal. It is not a sporting tie-break. Placement, best finish, latest result, head-to-head, GBR, MP and event count are deliberately not used. With this rule the engine reproduces the summary sheet's order for all seven equal-total groups, with no historical ordering injected.
 
+## CURRENT — Native tournament builder (Phase 4)
+
+`tests/native-tournament.test.js` covers presets, validation, locking, standard bracket seeding, Event Score extraction, and the Phase 4 regression cases:
+
+- A/B: pure Swiss 4×6 and 5×8;
+- C/D: pure KO with 8 players, race-to and fixed racks;
+- E/J: hybrid Swiss → Top 8 → KO, including qualifier review;
+- F: late join;
+- G/H: temporary and repeated absence;
+- I: odd field and byes;
+- K: KO advancement and correction rules;
+- L: a valid native `TournamentResult`;
+- M: the VM2026 pilot. The five historical results plus a native 8-Ball Part 2 update Master of the Joe's Prestige and complete the 8-Ball competition with Gold, Silver and Bronze.
+
+A separate test checks that Swiss standings equal a direct replay through the existing `recalculateTournamentPlayers()`, so no new formula exists.
+
+### Phase 4B — pilot hardening
+
+`tests/builder-hardening.test.js` covers:
+
+- VM slot defaults (8-Ball, Rack Differential, Prestige, Rank) and the warnings shown when a director changes one;
+- the club-average requirement: Rank cannot start without it, and the value is derived exactly like the legacy club-database import;
+- Series identity: canonical ids follow the VM alias convention, a new player is never merged with an existing one, and a series-linked start needs every player linked;
+- finalization of the pilot into the active Series (6 VM events; 8-Ball complete with Gold, Silver and Bronze);
+- exactly-once insertion: duplicate and historical slots are rejected, and a replacement needs a reopen with a reason plus an explicit Replace;
+- locking after finalization;
+- the local persistence round trip, Phase 4 key migration and corrupt-state fallback;
+- the JSON backup/restore round trip, including a restored tournament producing an identical result;
+- late join plus absence identity in a series-linked tournament;
+- the `?builder=1` route sitting behind `DirectorAuthGate`.
+
+**Browser walkthrough (manual, not part of `npm test`):** a headless-Chrome CDP script drives the built app with real typed input, clicks and file uploads. It runs the pilot (slot defaults, club database import, roster picking, scores, correction, table edits, absence, late join, finalize, reload/resume, correct and Replace, backup download, discard, restore, corrupt storage) and a KO flow (advance, upstream correction, invalid score). Firebase must be unconfigured for that build (`vite build --mode <m>` with an empty `.env.<m>.local`) because the gate otherwise shows the sign-in, which is checked separately against the normal build.
+
 ## FUTURE — Reference tournament / golden master
 
 Not required to close M1. A completed historical tournament replayed end-to-end

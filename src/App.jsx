@@ -21,6 +21,11 @@ import { CANALETTO_LANDING_TITLE, CANALETTO_PUBLIC_EVENT_TITLE, resolveCanaletto
 // module, so there is nothing to isolate there.
 const CanalettoDirectorEntry = lazy(() => import('./canaletto/CanalettoDirectorEntry.jsx'));
 const CanalettoLiveEntry = lazy(() => import('./canaletto/live/CanalettoLiveEntry.jsx'));
+// Native tournament builder (RACK HUB PLATFORM — PHASE 4/4B): its own lazy
+// chunk behind the existing DirectorAuthGate (BuilderEntry.jsx), reachable
+// only via `?builder=1` on a non-public host (the public-domain landing/
+// archive branches below return first).
+const BuilderEntry = lazy(() => import('./builder/BuilderEntry.jsx'));
 
 // Suspense fallbacks, chosen by route TYPE before the lazy chunk has even
 // loaded — resolveCanalettoRoute() already tells us `route.view`, so this
@@ -90,6 +95,13 @@ function App() {
     return <CanalettoLandingPage />;
   }
   if (route.kind === 'legacy') return <PoolTournamentApp />;
+  if (params.has('builder')) {
+    return (
+      <Suspense fallback={<DarkLoadingShell />}>
+        <BuilderEntry />
+      </Suspense>
+    );
+  }
   // D. Root/normal Canaletto director app (rack-hub-canaletto.web.app) —
   // the ONLY route this pass gates.
   return (
