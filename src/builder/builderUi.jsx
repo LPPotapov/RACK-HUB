@@ -36,9 +36,9 @@ export const Toggle = ({ checked, onChange, label, disabled }) => (
   </label>
 );
 
-export const ErrorList = ({ errors }) => (errors && errors.length > 0 ? (
+export const ErrorList = ({ errors, title = 'Fix before starting' }) => (errors && errors.length > 0 ? (
   <div className="rounded border border-canaletto-magenta/60 bg-canaletto-magenta/10 px-4 py-3 text-sm text-canaletto-cream">
-    <div className="mb-1 font-condensed text-xs font-bold uppercase tracking-widest text-canaletto-magenta">Fix before starting</div>
+    <div className="mb-1 font-condensed text-xs font-bold uppercase tracking-widest text-canaletto-magenta">{title}</div>
     <ul className="list-disc space-y-0.5 pl-5">{errors.map((e) => <li key={e}>{e}</li>)}</ul>
   </div>
 ) : null);

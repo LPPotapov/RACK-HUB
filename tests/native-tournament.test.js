@@ -120,9 +120,9 @@ const playKo = (inst) => {
   return inst;
 };
 
-// Rank-enabled tournaments need the club average GBR (Phase 4B); 1537.5 is
-// the value that reproduces the 10-Ball Part 2 export.
-const withClubAverage = (def, clubAverageGbr = 1537.5) => ({ ...def, advanced: { ...def.advanced, clubAverageGbr } });
+// Rank-enabled tournaments need the club average GBR (Phase 4B; a whole number since 4C); 1538 is
+// the integer club average of the database that gave the 10-Ball Part 2 export (1537.5).
+const withClubAverage = (def, clubAverageGbr = 1538) => ({ ...def, advanced: { ...def.advanced, clubAverageGbr } });
 const swissDef = (rounds, racks, extra = {}) => withClubAverage(createTournamentDefinition({ id: 'def', name: 'Test Swiss', discipline: '8-Ball', stages: [createSwissStage({ rounds, racks, ...extra })] }));
 const presetDef = (presetId, opts) => withClubAverage(definitionFromPreset(presetId, opts));
 const koDef = (scoring, bracketSize = 8, seeding = 'gbr') => createTournamentDefinition({ id: 'def', name: 'Test KO', discipline: '10-Ball', stages: [createKoStageDefinition({ bracketSize, scoring, seeding })] });

@@ -1,4 +1,6 @@
-// RACK HUB native Tournament Builder (RACK HUB PLATFORM — PHASE 4/4B).
+// RACK HUB native Tournament Builder (RACK HUB PLATFORM — PHASE 4/4B/4C).
+// PHASE 4C: director platform navigation — TOURNAMENTS | TOURNAMENT SERIES —
+// and the Vereinsmeisterschaft visual theme (.theme-vm, BuilderEntry.jsx).
 // Route: ?builder=1 (lazy chunk behind DirectorAuthGate — BuilderEntry.jsx).
 // Director workflow:
 //   Home (New / Resume / Discard / Backup / Restore)
@@ -15,6 +17,7 @@
 import { Component, useEffect, useRef, useState } from 'react';
 import { ActionButton, PageHeader, Panel, StatusBadge } from '../canaletto/ui.jsx';
 import {
+  applyClubAverageToSetup,
   backupFileName,
   clearBuilderStorage,
   createBuilderBackup,
@@ -26,6 +29,7 @@ import {
 import { createTournamentInstance, currentStage, currentStageDef, startTournament } from '../application/nativeTournament.js';
 import { definitionFromPreset, emptyDefinition, SWISS_PRESETS } from '../domain/tournamentDefinition.js';
 import { Banner } from './builderUi.jsx';
+import { SeriesDetail, SeriesOverview } from './SeriesViews.jsx';
 import { RunView } from './RunView.jsx';
 import { SetupView } from './SetupView.jsx';
 
@@ -137,7 +141,7 @@ const Home = ({ state, onResume, onCreate, onDiscard, onExport, onRestore }) => 
   return (
     <div className="space-y-4">
       {inst && (
-        <Panel title="Local tournament">
+        <Panel title="Active tournament">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="font-condensed text-xl font-black uppercase text-canaletto-cream">{inst.definition.name || 'Unnamed tournament'}</div>
@@ -201,6 +205,7 @@ const TournamentBuilderApp = () => {
   const [boot] = useState(initial);
   const [state, setState] = useState(boot.state);
   const [loadProblem, setLoadProblem] = useState(boot.error ? { error: boot.error, raw: boot.raw } : null);
+  // 'home' (Tournaments) | 'tournament' | 'series' | { seriesId }
   const [view, setView] = useState('home');
   const [error, setError] = useState(null);
   const stateRef = useRef(state);
@@ -216,7 +221,9 @@ const TournamentBuilderApp = () => {
   // Runs a pure command on the whole BuilderState; shows its error instead.
   const applyState = (command) => {
     try {
-      commit(command(stateRef.current));
+      // A tournament in setup always picks up the club database average
+      // (never over a manually entered value).
+      commit(applyClubAverageToSetup(command(stateRef.current)));
       setError(null);
       return true;
     } catch (e) {
@@ -228,14 +235,15 @@ const TournamentBuilderApp = () => {
 
   const inst = state.tournament;
   const working = view === 'tournament' && inst;
+  const section = view === 'series' || typeof view === 'object' ? 'series' : 'tournaments';
   const stageDef = inst ? currentStageDef(inst) : null;
   const status = !inst ? null : inst.status === 'setup' ? 'NOT_STARTED' : inst.status === 'complete' ? 'COMPLETE' : 'RUNNING';
 
   if (loadProblem) {
     return (
-      <div className="min-h-screen bg-canaletto-bg px-4 py-6 text-canaletto-cream sm:px-8">
+      <div className="min-h-screen px-4 py-6 text-canaletto-cream sm:px-8">
         <div className="mx-auto max-w-3xl">
-          <PageHeader eyebrow="RACK HUB · Tournament Builder" title="Saved data could not be loaded" />
+          <PageHeader eyebrow="RACK HUB · Tournament Director" title="Saved data could not be loaded" />
           <Panel title="Recovery">
             <div className="space-y-3 text-sm">
               <div className="text-canaletto-magenta">{loadProblem.error}</div>
@@ -251,28 +259,51 @@ const TournamentBuilderApp = () => {
     );
   }
 
+  const navButton = (key, label, onClick) => (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`relative px-1 pb-2 font-condensed text-base font-black uppercase tracking-wider transition sm:text-lg ${section === key ? 'text-canaletto-cream' : 'text-canaletto-lavender hover:text-canaletto-cream'}`}
+    >
+      {label}
+      {section === key && <span className="vm-gradient-bar absolute inset-x-0 bottom-0 h-0.5 rounded" />}
+    </button>
+  );
+
   return (
-    <div className="min-h-screen bg-canaletto-bg px-4 py-6 text-canaletto-cream sm:px-8">
+    <div className="min-h-screen px-4 py-5 text-canaletto-cream sm:px-8">
       <div className="mx-auto max-w-6xl">
-        <PageHeader
-          eyebrow="RACK HUB · Tournament Builder"
-          title={working ? (inst.definition.name || 'New tournament') : 'Tournament Builder'}
-          subtitle={working ? [inst.definition.discipline, inst.definition.stages.map((s) => (s.type === 'ko' ? 'KO' : 'Swiss/BBS')).join(' → '), inst.status === 'running' && stageDef && `now: ${stageDef.name}`, inst.finalization && 'finalized'].filter(Boolean).join(' · ') : 'Local tournaments for this browser'}
-          right={working && (
-            <>
-              <StatusBadge status={status} />
-              <ActionButton variant="outline" onClick={() => exportBackup(stateRef.current)}>Backup</ActionButton>
-              <ActionButton variant="outline" onClick={() => setView('home')}>Start screen</ActionButton>
-            </>
-          )}
-        />
+        <header className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <div className="font-condensed text-xs font-bold uppercase tracking-[0.3em] text-canaletto-lavender">RACK HUB</div>
+            <div className="vm-gradient-text font-condensed text-3xl font-black uppercase tracking-tight sm:text-4xl">Tournament Director</div>
+          </div>
+          <nav className="flex gap-5 border-b border-canaletto-border" aria-label="Director sections">
+            {navButton('tournaments', 'Tournaments', () => setView(inst && view === 'tournament' ? 'tournament' : 'home'))}
+            {navButton('series', 'Tournament Series', () => setView('series'))}
+          </nav>
+        </header>
+        {working && (
+          <PageHeader
+            eyebrow="Tournament"
+            title={inst.definition.name || 'New tournament'}
+            subtitle={[inst.definition.discipline, inst.definition.stages.map((s) => (s.type === 'ko' ? 'KO' : 'Swiss/BBS')).join(' → '), inst.status === 'running' && stageDef && `now: ${stageDef.name}`, inst.finalization && 'finalized'].filter(Boolean).join(' · ')}
+            right={(
+              <>
+                <StatusBadge status={status} />
+                <ActionButton variant="outline" onClick={() => exportBackup(stateRef.current)}>Backup</ActionButton>
+                <ActionButton variant="outline" onClick={() => setView('home')}>Overview</ActionButton>
+              </>
+            )}
+          />
+        )}
         <Banner message={error} onClose={() => setError(null)} />
         <BuilderErrorBoundary onExport={() => exportBackup(stateRef.current)} onReset={() => setView('home')}>
-          {!working && (
+          {section === 'tournaments' && !working && (
             <Home
               state={state}
               onResume={() => setView('tournament')}
-              onCreate={(definition) => { commit({ ...stateRef.current, tournament: createTournamentInstance({ id: definition.id, definition }) }); setView('tournament'); }}
+              onCreate={(definition) => { commit(applyClubAverageToSetup({ ...stateRef.current, tournament: createTournamentInstance({ id: definition.id, definition }) })); setView('tournament'); }}
               onDiscard={() => commit({ ...stateRef.current, tournament: null })}
               onExport={() => exportBackup(stateRef.current)}
               onRestore={(restored) => { commit(restored); setError(null); setView('home'); }}
@@ -280,6 +311,8 @@ const TournamentBuilderApp = () => {
           )}
           {working && inst.status === 'setup' && <SetupView inst={inst} state={state} apply={apply} applyState={applyState} onStart={() => apply((i) => startTournament(i))} />}
           {working && inst.status !== 'setup' && <RunView inst={inst} state={state} apply={apply} applyState={applyState} />}
+          {view === 'series' && <SeriesOverview state={state} applyState={applyState} onOpen={(seriesId) => setView({ seriesId })} />}
+          {typeof view === 'object' && view?.seriesId && <SeriesDetail key={view.seriesId} seriesId={view.seriesId} state={state} applyState={applyState} onBack={() => setView('series')} />}
         </BuilderErrorBoundary>
       </div>
     </div>

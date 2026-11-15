@@ -338,6 +338,42 @@ A separate test checks that Swiss standings equal a direct replay through the ex
 
 **Browser walkthrough (manual, not part of `npm test`):** a headless-Chrome CDP script drives the built app with real typed input, clicks and file uploads. It runs the pilot (slot defaults, club database import, roster picking, scores, correction, table edits, absence, late join, finalize, reload/resume, correct and Replace, backup download, discard, restore, corrupt storage) and a KO flow (advance, upstream correction, invalid score). Firebase must be unconfigured for that build (`vite build --mode <m>` with an empty `.env.<m>.local`) because the gate otherwise shows the sign-in, which is checked separately against the normal build.
 
+### Phase 4C — director UX, Swiss correctness, Series management
+
+`tests/builder-phase4c.test.js` covers:
+
+- frozen per-round standings: Round N standings never change when later rounds are played, while RESULTS follows every confirmed result;
+- bye selection: the lowest-ranked eligible player gets the bye; repeat byes, new joiners and absent players are excluded; returning players are eligible; the deterministic fallback is covered;
+- Reset Round: the exact post-previous-round state comes back, transition choices are preserved, the round regenerates, and Round 1 returns to setup;
+- confirm-time fixed-rack completion: drafts are kept exactly as typed;
+- the integer club average, with historical Event Scores left untouched;
+- Club Database vs Series registry: all club players are selectable, a club-only player gets a series identity, there is no fuzzy matching, and the database works with Rank off;
+- the Series editor model: VM 2026 loads unchanged, metadata edits leave standings identical, new series, slot and competition validation, and protected slots;
+- older saved states loading with the new optional fields.
+
+`tests/builder-phase4c-review.test.js` covers the review fixes:
+
+- **A:** a never-played player leaves Event Scores unchanged.
+- **B/C:** immutable `registeredRound` keeps Round 1 standings frozen; late joiners are absent from earlier rounds.
+- **D:** non-participants cannot qualify for KO.
+- **E:** the bye follows the configured standings order where MP→PERF differs.
+- **F:** completed-competition protection at the save seam, including the change log and backup round trip.
+- **G:** a slot is restored with its original id.
+- **H/I:** strict club database parsing.
+- **J:** Reset Round restores the generating selection.
+
+**Browser walkthrough (manual):** the same CDP approach, at desktop (1280 px) and phone (390 px) widths:
+
+- login branding of both entry points;
+- the Series area (7 slots, 5 competitions, standings compared row by row with the engine, creating a throwaway series);
+- the pilot setup (club database with players not in VM, integer average, table fields growing with the field);
+- cards with GBR and win %;
+- one-sided score entry completed only on Confirm;
+- frozen R1 vs RESULTS, and Reset Round 2;
+- absence, late join and bye preview;
+- the final screen (one Standings table plus Series impact) and finalize;
+- no horizontal overflow, readable GBR and win %, and large touch targets on the phone.
+
 ## FUTURE — Reference tournament / golden master
 
 Not required to close M1. A completed historical tournament replayed end-to-end

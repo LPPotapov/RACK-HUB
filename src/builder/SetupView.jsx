@@ -1,6 +1,7 @@
 // Tournament setup (status === 'setup'): general settings + Series event,
-// stage list and per-stage config, Rank club average, players (Series roster
-// or plain), tables, Round 1 / KO seeds, Advanced Settings (collapsed).
+// stage list and per-stage config, Club Database (PHASE 4C: always visible —
+// it is the player/GBR source, not a Rank feature), Rank club average,
+// players, tables, Round 1 / KO seeds, Advanced Settings (collapsed).
 
 import { useState } from 'react';
 import { ActionButton, Panel } from '../canaletto/ui.jsx';
@@ -13,7 +14,8 @@ import {
   updateParticipant,
   validateForStart
 } from '../application/nativeTournament.js';
-import { clubAverageFromDatabaseCsv } from '../domain/eventScore.js';
+import { applyClubAverageToSetup, clearClubDatabaseInState, isSeriesUsable, loadClubDatabaseInState } from '../application/builderState.js';
+import { parseClubDatabaseCsv } from '../domain/eventScore.js';
 import {
   addKoStage,
   addSwissStage,
@@ -27,19 +29,20 @@ import {
   updateStage
 } from '../domain/tournamentDefinition.js';
 import { ErrorList, Field, NumberInput, OrderList, Select, TextInput, Toggle, WarningList } from './builderUi.jsx';
-import { PlayerPicker } from './PlayerPicker.jsx';
-import { playedSlots, SERIES_CATALOG, slotDefaultsFor } from './seriesCatalog.js';
+import { GBR_SOURCE_LABEL, PlayerPicker } from './PlayerPicker.jsx';
+import { findSeries, playedSlots, seriesEntries, slotDefaultsFor, slotDisplayName } from './seriesCatalog.js';
 
 const DISCIPLINES = ['8-Ball', '9-Ball', '10-Ball'];
 
 const GeneralPanel = ({ inst, state, apply }) => {
   const def = inst.definition;
   const set = (patch) => apply((i) => updateDefinition(i, { ...i.definition, ...patch }));
-  const series = SERIES_CATALOG.find((s) => s.id === def.seriesLink?.seriesId);
+  const series = def.seriesLink ? findSeries(def.seriesLink.seriesId, state) : null;
+  const usable = seriesEntries(state).filter((s) => isSeriesUsable(s.definition) || s.id === def.seriesLink?.seriesId);
   const played = def.seriesLink ? playedSlots(def.seriesLink.seriesId) : new Set();
   const finalized = def.seriesLink ? state.series[def.seriesLink.seriesId]?.results || {} : {};
   const slotLabel = (t) => {
-    const name = t.name.startsWith('UNKNOWN') ? (series.slotDefaults(t.tournamentId)?.name || t.tournamentId) : t.name;
+    const name = slotDisplayName(series, t);
     const status = played.has(t.tournamentId) ? ' (already played — imported)' : finalized[t.tournamentId] ? ' (finalized in builder)' : '';
     return `${t.discipline} · ${name}${status}`;
   };
@@ -47,7 +50,7 @@ const GeneralPanel = ({ inst, state, apply }) => {
   // Differential, Prestige, Rank, name if empty). They stay editable.
   const chooseSlot = (v) => apply((i) => {
     const link = { ...i.definition.seriesLink, seriesTournamentId: v };
-    const defaults = slotDefaultsFor(link);
+    const defaults = slotDefaultsFor(link, state);
     const applied = applySeriesSlotDefaults({ ...i.definition, seriesLink: link }, defaults);
     return updateDefinition(i, { ...applied, name: i.definition.name || defaults?.name || '' });
   });
@@ -59,7 +62,7 @@ const GeneralPanel = ({ inst, state, apply }) => {
             aria-label="Series"
             value={def.seriesLink?.seriesId || ''}
             onChange={(v) => set({ seriesLink: v ? { seriesId: v, seriesTournamentId: '' } : null })}
-            options={[{ value: '', label: 'No series' }, ...SERIES_CATALOG.map((s) => ({ value: s.id, label: s.definition.name }))]}
+            options={[{ value: '', label: 'No series' }, ...usable.map((s) => ({ value: s.id, label: s.definition.name }))]}
           />
         </Field>
         {series && (
@@ -186,40 +189,86 @@ const FormatPanel = ({ inst, apply }) => {
   );
 };
 
-// Rank (Event Score) needs the club average GBR (F = field avg / club avg).
-// The legacy app took it from the imported club GBR database; the same file
-// (Name,GBR) can be imported here, or the average entered directly.
-const ClubAveragePanel = ({ inst, apply }) => {
+// CLUB DATABASE (PHASE 4C) — the imported current club roster (Name,GBR, the
+// same file the legacy app used). Independent of Rank: it feeds player
+// selection and starting GBR. Rank only USES its integer average.
+// Stored once per browser (BuilderState.clubDatabase), so every tournament
+// can use it.
+export const ClubDatabasePanel = ({ state, applyState }) => {
   const [fileError, setFileError] = useState(null);
-  const adv = inst.definition.advanced;
-  if (!inst.definition.stages.some((s) => s.type === 'swiss_bbs' && s.rankEnabled)) return null;
-  const set = (patch) => apply((i) => updateDefinition(i, { ...i.definition, advanced: { ...i.definition.advanced, ...patch } }));
-  const missing = !(adv.clubAverageGbr > 0);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const db = state.clubDatabase;
   const onFile = (file) => {
     if (!file) return;
     file.text().then((text) => {
       try {
-        const { average, playerCount } = clubAverageFromDatabaseCsv(text);
-        set({ clubAverageGbr: average, clubAverageSource: { type: 'club_database', playerCount, fileName: file.name } });
+        const parsed = parseClubDatabaseCsv(text);
+        // Duplicate names must be fixed in the file — never first-row-wins.
+        if (parsed.duplicates.length) {
+          setFileError(`Not loaded — the same player appears more than once: ${parsed.duplicates.map((d) => `${d.name} (lines ${d.lines.join(', ')})`).join('; ')}. Fix the file and load it again.`);
+          return;
+        }
+        applyState((s) => loadClubDatabaseInState(s, { parsed, fileName: file.name, importedAt: new Date().toISOString() }));
         setFileError(null);
       } catch (e) {
         setFileError(e.message);
       }
     });
   };
+  const missingGbr = db ? db.players.filter((p) => p.gbr == null).length : 0;
+  return (
+    <Panel title="Club Database">
+      <div className="space-y-3 text-sm">
+        {db
+          ? (
+            <div className="text-canaletto-cream">
+              Loaded: <b className="text-canaletto-gold" data-testid="club-db-count">{db.players.length} players</b>
+              <span className="text-canaletto-lavender"> · {db.fileName || 'club database'} · imported {String(db.importedAt).slice(0, 10)}</span>
+              {db.average != null && <span className="text-canaletto-lavender"> · club average GBR <b className="text-canaletto-cream" data-testid="club-db-average">{db.average}</b></span>}
+              {missingGbr > 0 && <div className="text-xs text-canaletto-magenta">{missingGbr} player(s) without a valid GBR in the file — enter their starting GBR when adding them.</div>}
+              {db.invalidGbr?.length > 0 && <div className="text-xs text-canaletto-magenta">Invalid GBR values ignored: {db.invalidGbr.map((x) => `${x.name} “${x.value}” (line ${x.line})`).join('; ')}.</div>}
+            </div>
+          )
+          : <div className="text-canaletto-lavender">No club database loaded. Load the club GBR file (Name,GBR) to choose club players with their current GBR.</div>}
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="inline-flex cursor-pointer items-center rounded border border-canaletto-gold/70 px-4 py-2 font-condensed text-sm font-bold uppercase tracking-wider text-canaletto-gold hover:bg-canaletto-gold/10">
+            {db ? 'Load newer club database' : 'Load club database'}
+            <input type="file" aria-label="Club database file" accept=".csv,.txt,text/csv" className="sr-only" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
+          {db && (confirmClear
+            ? <ActionButton variant="danger" onClick={() => { applyState(clearClubDatabaseInState); setConfirmClear(false); }}>Click again to unload</ActionButton>
+            : <button type="button" className="text-xs text-canaletto-lavender underline" onClick={() => setConfirmClear(true)}>Unload</button>)}
+        </div>
+        {fileError && <div className="text-canaletto-magenta">{fileError}</div>}
+      </div>
+    </Panel>
+  );
+};
+
+// Rank (Event Score) needs the club average GBR (F = field avg / club avg):
+// the club database's mean GBR rounded once to a whole number, or a whole
+// number entered here. Never a silent factor 1.
+const ClubAveragePanel = ({ inst, state, apply, applyState }) => {
+  const adv = inst.definition.advanced;
+  if (!inst.definition.stages.some((s) => s.type === 'swiss_bbs' && s.rankEnabled)) return null;
+  const set = (patch) => apply((i) => updateDefinition(i, { ...i.definition, advanced: { ...i.definition.advanced, ...patch } }));
+  const missing = !(adv.clubAverageGbr > 0);
   const src = adv.clubAverageSource;
+  const db = state.clubDatabase;
+  const differs = db?.average != null && adv.clubAverageGbr !== db.average;
   return (
     <Panel title="Rank (Event Score) · club average GBR">
       <div className={`mb-3 text-sm ${missing ? 'text-canaletto-magenta' : 'text-canaletto-lavender'}`}>
         {missing
-          ? 'Required before start. Event Score multiplies by field average ÷ club average GBR. Import the club GBR database file (Name,GBR — the same file the legacy app used) or enter the club average.'
-          : `Club average ${Number(adv.clubAverageGbr).toFixed(1)}${src?.type === 'club_database' ? ` · from ${src.fileName} (${src.playerCount} players)` : ' · entered manually'}`}
+          ? 'Required before start. Event Score multiplies by field average ÷ club average GBR. Load the club database above or enter the club average as a whole number.'
+          : <>Club average <b className="text-canaletto-cream" data-testid="club-average">{adv.clubAverageGbr}</b>{src?.type === 'club_database' ? ` · from ${src.fileName || 'the club database'} (${src.playerCount} GBR values, rounded)` : ' · entered manually'}</>}
       </div>
       <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
-        <Field label="Import club GBR database (.csv)"><input type="file" accept=".csv,.txt,text/csv" className="block w-full text-sm text-canaletto-cream" onChange={(e) => onFile(e.target.files?.[0])} /></Field>
-        <Field label="…or club average GBR"><NumberInput aria-label="Club average GBR" step="0.1" value={adv.clubAverageGbr} onChange={(v) => set({ clubAverageGbr: v, clubAverageSource: v == null ? null : { type: 'manual' } })} /></Field>
+        <Field label="Club average GBR (whole number)">
+          <NumberInput aria-label="Club average GBR" step="1" value={adv.clubAverageGbr} onChange={(v) => set({ clubAverageGbr: v == null ? null : Math.round(v), clubAverageSource: v == null ? null : { type: 'manual' } })} />
+        </Field>
+        {differs && <ActionButton variant="outline" onClick={() => applyState((s) => applyClubAverageToSetup({ ...s, tournament: { ...s.tournament, definition: { ...s.tournament.definition, advanced: { ...s.tournament.definition.advanced, clubAverageSource: null } } } }))}>Use club database average ({db.average})</ActionButton>}
       </div>
-      {fileError && <div className="mt-2 text-sm text-canaletto-magenta">{fileError}</div>}
     </Panel>
   );
 };
@@ -245,7 +294,6 @@ const AdvancedPanel = ({ inst, apply }) => {
             <Select value={adv.ranking_system} onChange={(ranking_system) => set({ ranking_system })} options={RANKING_SYSTEMS.map((v) => ({ value: v, label: v === 'racks' ? 'Rack Differential (MP → RD → PERF)' : 'Classic (MP → PERF)' }))} />
           </Field>
           <Field label="KO race-to GBR weight" hint="Canaletto KO method (0–1, default 0.5)"><NumberInput step="0.05" value={adv.koGbrWeight} onChange={(koGbrWeight) => set({ koGbrWeight })} /></Field>
-          <Field label="Club average GBR" hint="Event Score field factor — required when Rank is on (see the Rank panel)"><NumberInput step="0.1" value={adv.clubAverageGbr} onChange={(clubAverageGbr) => set({ clubAverageGbr, clubAverageSource: clubAverageGbr == null ? null : { type: 'manual' } })} /></Field>
         </div>
       )}
     </div>
@@ -257,31 +305,91 @@ const PlayersPanel = ({ inst, state, apply, applyState }) => {
   return (
     <Panel title={`Players (${inst.participants.length})`}>
       <div className="mb-4"><PlayerPicker inst={inst} state={state} applyState={applyState} /></div>
-      <table className="w-full text-sm">
-        <thead><tr className="text-left font-condensed text-xs uppercase tracking-widest text-canaletto-lavender"><th className="py-1">#</th><th>Name</th><th>Starting GBR</th>{linked && <th>Series</th>}<th>Available</th><th /></tr></thead>
-        <tbody>
+      {inst.participants.length > 0 && (
+        <div className="space-y-1">
           {inst.participants.map((p) => (
-            <tr key={p.id} className="border-t border-canaletto-border text-canaletto-cream">
-              <td className="py-1.5 text-canaletto-lavender">{p.id}</td>
-              <td>{p.name}</td>
-              <td className="w-28"><NumberInput aria-label={`Starting GBR ${p.name}`} value={p.startingGbr} onChange={(startingGbr) => apply((i) => updateParticipant(i, p.id, { startingGbr }))} /></td>
-              {linked && <td className="text-xs">{p.canonicalPlayerId ? <span className="text-canaletto-lavender" title={p.canonicalPlayerId}>✓ series player</span> : <span className="text-canaletto-magenta">not linked</span>}</td>}
-              <td><Toggle checked={inst.availability[p.id] !== false} onChange={(v) => apply((i) => setAvailability(i, p.id, v))} /></td>
-              <td className="text-right"><button type="button" className="text-canaletto-magenta" onClick={() => apply((i) => removeParticipant(i, p.id))}>Remove</button></td>
-            </tr>
+            <div key={p.id} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 rounded border border-canaletto-border bg-canaletto-panel2 px-3 py-2 text-sm text-canaletto-cream sm:grid-cols-[1fr_7rem_auto_auto]">
+              <div className="min-w-0">
+                <div className="font-semibold">{p.name}</div>
+                <div className="text-xs text-canaletto-lavender">
+                  Starting GBR source: {GBR_SOURCE_LABEL[p.startingGbrSource] || 'Entered manually'}
+                  {linked && (p.canonicalPlayerId ? ' · series player' : <span className="text-canaletto-magenta"> · not linked</span>)}
+                </div>
+              </div>
+              <div className="row-start-2 sm:row-start-auto"><NumberInput aria-label={`Starting GBR ${p.name}`} value={p.startingGbr} onChange={(startingGbr) => apply((i) => updateParticipant(i, p.id, { startingGbr, startingGbrSource: 'manual' }))} /></div>
+              <div className="row-start-2 sm:row-start-auto"><Toggle label="plays" checked={inst.availability[p.id] !== false} onChange={(v) => apply((i) => setAvailability(i, p.id, v))} /></div>
+              <button type="button" className="text-right text-xs font-bold uppercase text-canaletto-magenta" onClick={() => apply((i) => removeParticipant(i, p.id))}>Remove</button>
+            </div>
           ))}
-        </tbody>
-      </table>
+        </div>
+      )}
     </Panel>
   );
 };
 
+// TABLES (PHASE 4C): one field per table. The number of fields follows the
+// likely need — ceil(active players / 2) simultaneous matches — and never
+// drops below the tables already entered (a smaller field removes nothing).
+// New fields start blank; the director types any label ("3", "Billard 1",
+// "Stream Table"). "Number empty fields" fills blanks with unused numbers
+// only on request. Spare tables can be added manually.
+export const suggestedTableCount = (inst) => Math.ceil(inst.participants.filter((p) => inst.availability[p.id] !== false).length / 2);
+
 export const TablesEditor = ({ inst, apply }) => {
-  const [text, setText] = useState(inst.tables.join(', '));
+  const [spare, setSpare] = useState(0);
+  const [drafts, setDrafts] = useState({});
+  const suggested = suggestedTableCount(inst);
+  const base = Math.max(inst.tables.length, suggested, 1);
+  const rows = base + spare;
+  const valueAt = (i) => (i in drafts ? drafts[i] : (inst.tables[i] ?? ''));
+  const commit = (i) => {
+    if (!(i in drafts)) return;
+    const list = Array.from({ length: rows }, (_, j) => valueAt(j));
+    if (apply((x) => setTables(x, list))) {
+      setDrafts((d) => { const n = { ...d }; delete n[i]; return n; });
+      if (i >= base && String(drafts[i]).trim()) setSpare((s) => Math.max(0, s - 1));
+    }
+  };
+  const numberBlanks = () => {
+    const list = Array.from({ length: rows }, (_, j) => String(valueAt(j)).trim());
+    const used = new Set(list.filter(Boolean));
+    let n = 1;
+    const filled = list.map((v) => {
+      if (v) return v;
+      while (used.has(String(n))) n += 1;
+      used.add(String(n));
+      return String(n);
+    });
+    if (apply((x) => setTables(x, filled))) { setDrafts({}); setSpare(0); }
+  };
+  const blanks = Array.from({ length: rows }, (_, j) => valueAt(j)).filter((v) => !String(v).trim()).length;
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-      <div className="flex-1"><Field label="Tables" hint="Comma or line separated. Changing tables never changes existing matches."><TextInput aria-label="Tables" value={text} onChange={(e) => setText(e.target.value)} /></Field></div>
-      <ActionButton variant="outline" onClick={() => apply((i) => setTables(i, text.split(/[,\n]/)))}>Save tables</ActionButton>
+    <div className="space-y-3">
+      <div className="text-xs text-canaletto-lavender">
+        {suggested > 0 ? `${suggested} table${suggested > 1 ? 's' : ''} needed for ${suggested * 2 - 1}–${suggested * 2} active players. ` : ''}
+        Labels are free text. Changing tables never changes a match already on a table.
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+        {Array.from({ length: rows }, (_, i) => (
+          <label key={i} className="flex items-center gap-2 rounded border border-canaletto-border bg-canaletto-panel2 px-2 py-1.5">
+            <span className="w-14 shrink-0 font-condensed text-xs font-bold uppercase tracking-widest text-canaletto-lavender">Table {i + 1}</span>
+            <input
+              type="text"
+              aria-label={`Table ${i + 1}`}
+              className="w-full min-w-0 rounded border border-canaletto-border bg-canaletto-panel px-2 py-1 text-sm text-canaletto-cream focus:border-canaletto-gold focus:outline-none"
+              value={valueAt(i)}
+              placeholder="—"
+              onChange={(e) => setDrafts((d) => ({ ...d, [i]: e.target.value }))}
+              onBlur={() => commit(i)}
+              onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+            />
+          </label>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <ActionButton variant="outline" onClick={() => setSpare((s) => s + 1)}>+ Spare table</ActionButton>
+        {blanks > 0 && <ActionButton variant="outline" onClick={numberBlanks}>Number empty fields</ActionButton>}
+      </div>
     </div>
   );
 };
@@ -315,7 +423,7 @@ const seriesStartErrors = (inst) => {
 const seriesStartWarnings = (inst, state) => {
   const link = inst.definition.seriesLink;
   if (!link?.seriesTournamentId) return [];
-  const warnings = seriesSlotWarnings(inst.definition, slotDefaultsFor(link));
+  const warnings = seriesSlotWarnings(inst.definition, slotDefaultsFor(link, state));
   const existing = state.series[link.seriesId]?.results?.[link.seriesTournamentId];
   if (existing) warnings.push(`This series event already has a finalized builder result (revision ${existing.revision}). Finalizing this tournament will require an explicit Replace.`);
   return warnings;
@@ -333,7 +441,8 @@ export const SetupView = ({ inst, state, apply, applyState, onStart }) => {
     <div className="space-y-4">
       <GeneralPanel inst={inst} state={state} apply={apply} />
       <FormatPanel inst={inst} apply={apply} />
-      <ClubAveragePanel inst={inst} apply={apply} />
+      <ClubDatabasePanel state={state} applyState={applyState} />
+      <ClubAveragePanel inst={inst} state={state} apply={apply} applyState={applyState} />
       <PlayersPanel inst={inst} state={state} apply={apply} applyState={applyState} />
       <Panel title="Tables"><TablesEditor inst={inst} apply={apply} /></Panel>
       <SeedPanel inst={inst} apply={apply} />

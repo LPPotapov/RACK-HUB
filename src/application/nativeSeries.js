@@ -74,6 +74,66 @@ export const createSeriesPlayer = (seriesState, { name, known = [], idPrefix }) 
   return { seriesState: { ...state, players: [...state.players, player] }, player };
 };
 
+// ---------------------------------------------------------------------------
+// Player chooser model (PHASE 4C): Club Database x Series registry
+// ---------------------------------------------------------------------------
+//
+// Three separate things:
+//   A. Club Database      — the imported current roster (Name + GBR)
+//   B. Series registry    — canonical identities known to a Series
+//   C. Tournament players — participants of this tournament
+// A club player is NOT a series player until they first play a series-linked
+// tournament; then a canonical identity is created (or an existing one is
+// linked by EXACT normalized name — never fuzzy).
+
+// Exact-match key: Unicode NFC, trimmed, inner whitespace collapsed,
+// case-insensitive. Nothing else (no umlaut folding, no fuzzy matching).
+export const normalizePlayerName = (name) => String(name ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+
+// clubPlayers:   [{ name, gbr }]                       (A, may be empty)
+// seriesPlayers: [{ canonicalPlayerId, name, names?, lastGbr? }] (B, may be empty;
+//                `names` = every known spelling of that identity)
+// Returns one row per person, sorted by name:
+//   { key, name, clubGbr, canonicalPlayerId, lastGbr, inClub, defaultGbr,
+//     gbrSource: 'club_database' | 'series_history' | null }
+// Starting GBR default: the current club-database GBR; the latest series
+// result only when the club database has no GBR for that person.
+export const buildPlayerChoices = ({ clubPlayers = [], seriesPlayers = [] }) => {
+  const byName = new Map();
+  seriesPlayers.forEach((sp) => {
+    [sp.name, ...(sp.names || [])].forEach((n) => {
+      const k = normalizePlayerName(n);
+      if (k && !byName.has(k)) byName.set(k, sp);
+    });
+  });
+  const rows = [];
+  const linked = new Set();
+  clubPlayers.forEach((cp) => {
+    const sp = byName.get(normalizePlayerName(cp.name)) || null;
+    if (sp) linked.add(sp.canonicalPlayerId);
+    rows.push({
+      key: sp ? `series:${sp.canonicalPlayerId}` : `club:${normalizePlayerName(cp.name)}`,
+      name: sp ? sp.name : cp.name,
+      clubName: cp.name,
+      clubGbr: cp.gbr ?? null,
+      canonicalPlayerId: sp?.canonicalPlayerId || null,
+      lastGbr: sp?.lastGbr || null,
+      inClub: true
+    });
+  });
+  seriesPlayers.forEach((sp) => {
+    if (linked.has(sp.canonicalPlayerId)) return;
+    rows.push({ key: `series:${sp.canonicalPlayerId}`, name: sp.name, clubName: null, clubGbr: null, canonicalPlayerId: sp.canonicalPlayerId, lastGbr: sp.lastGbr || null, inClub: false });
+  });
+  return rows
+    .map((r) => ({
+      ...r,
+      defaultGbr: r.clubGbr ?? r.lastGbr?.gbr ?? null,
+      gbrSource: r.clubGbr != null ? 'club_database' : r.lastGbr ? 'series_history' : null
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+};
+
 // Last known GBR per canonical player: finalGbr from the most recent (by
 // date) result that has one. Used only to PRE-FILL the starting GBR field;
 // the director sees the source and can change it.

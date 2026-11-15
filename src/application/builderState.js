@@ -5,14 +5,23 @@
 //   BuilderState {
 //     schema: 'rackhub.builder-state.v1',
 //     tournament: TournamentInstance | null,   // the one local tournament
-//     series: { [seriesId]: SeriesState }      // finalized native results + created players
+//     series: { [seriesId]: SeriesState },     // finalized native results + created players
+//     clubDatabase: ClubDatabase | null,       // PHASE 4C: imported current club roster
+//     seriesDefinitions: { [seriesId]: SeriesDefinition } // PHASE 4C: edited/created series
 //   }
+//   ClubDatabase { fileName, importedAt, players: [{ name, gbr }], average (integer|null),
+//                  validGbrCount }
+// Both PHASE 4C fields are optional in stored data (older saves load as
+// null / {}), so the schema version is unchanged.
 //
 // Storage keys are builder-specific and versioned; Canaletto keys are never
 // touched. A later cloud sync can persist the same BuilderState document.
 
 import { buildNativeTournamentResult, isFinalized, markFinalized, NATIVE_TOURNAMENT_SCHEMA } from './nativeTournament.js';
-import { createSeriesState, finalizeSeriesSlot } from './nativeSeries.js';
+import { addParticipant, updateDefinition } from './nativeTournament.js';
+import { activeSeriesResults, createSeriesPlayer, createSeriesState, finalizeSeriesSlot } from './nativeSeries.js';
+import { appendSeriesChangeLog, describeDestructiveChanges, seriesDestructiveChanges, validateSeriesForEditor } from './seriesEditor.js';
+import { vm2026Series } from '../series/vm2026.js';
 
 export const BUILDER_STATE_SCHEMA = 'rackhub.builder-state.v1';
 export const BUILDER_BACKUP_SCHEMA = 'rackhub.builder-backup.v1';
@@ -20,7 +29,10 @@ export const BUILDER_STORAGE_KEY = 'rackhub.builder.state.v1';
 // Phase 4 stored only the bare TournamentInstance here; read once, migrated.
 export const LEGACY_PHASE4_STORAGE_KEY = 'rackhub.nativeTournament.v1';
 
-export const createBuilderState = () => ({ schema: BUILDER_STATE_SCHEMA, tournament: null, series: {} });
+export const createBuilderState = () => ({ schema: BUILDER_STATE_SCHEMA, tournament: null, series: {}, clubDatabase: null, seriesDefinitions: {} });
+
+// Older saves predate the PHASE 4C fields.
+const withDefaults = (state) => ({ ...createBuilderState(), ...state, clubDatabase: state.clubDatabase ?? null, seriesDefinitions: state.seriesDefinitions ?? {} });
 
 const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 const STATUSES = ['setup', 'running', 'complete'];
@@ -59,12 +71,28 @@ const validateSeriesShape = (series) => {
   return errors;
 };
 
+const validateClubDatabaseShape = (db) => {
+  if (db == null) return [];
+  if (!isObj(db) || !Array.isArray(db.players) || !db.players.every((p) => isObj(p) && typeof p.name === 'string' && (p.gbr == null || Number.isInteger(p.gbr)))) return ['The club database is damaged.'];
+  if (db.average != null && !Number.isInteger(db.average)) return ['The club database average is damaged.'];
+  return [];
+};
+
+const validateSeriesDefinitionsShape = (defs) => {
+  if (defs == null) return [];
+  if (!isObj(defs)) return ['Series definitions are damaged.'];
+  return Object.entries(defs).filter(([id, d]) => !isObj(d) || d.id !== id || !Array.isArray(d.tournaments) || !Array.isArray(d.competitions)
+    || (d.changeLog != null && !Array.isArray(d.changeLog)) || (d.removedTournaments != null && !Array.isArray(d.removedTournaments))).map(([id]) => `Series definition "${id}" is damaged.`);
+};
+
 export const validateBuilderState = (state) => {
   if (!isObj(state)) return ['The saved data is not a builder state.'];
   if (state.schema !== BUILDER_STATE_SCHEMA) return [`Unknown builder data format "${state.schema}".`];
   return [
     ...(state.tournament == null ? [] : validateTournamentInstanceShape(state.tournament)),
-    ...validateSeriesShape(state.series)
+    ...validateSeriesShape(state.series),
+    ...validateClubDatabaseShape(state.clubDatabase),
+    ...validateSeriesDefinitionsShape(state.seriesDefinitions)
   ];
 };
 
@@ -87,7 +115,7 @@ export const loadBuilderState = (storage) => {
     const state = JSON.parse(raw);
     const errors = validateBuilderState(state);
     if (errors.length) return { state: createBuilderState(), error: errors.join(' '), raw };
-    return { state, error: null, raw: null };
+    return { state: withDefaults(state), error: null, raw: null };
   } catch (e) {
     return { state: createBuilderState(), error: `Saved builder data could not be read (${e.message}).`, raw };
   }
@@ -141,7 +169,7 @@ export const parseBuilderBackup = (text) => {
   if (!isObj(parsed) || parsed.schema !== BUILDER_BACKUP_SCHEMA) throw new Error('This file is not a RACK HUB builder backup.');
   const errors = validateBuilderState(parsed.state);
   if (errors.length) throw new Error(`The backup is damaged: ${errors.join(' ')}`);
-  return parsed.state;
+  return withDefaults(parsed.state);
 };
 
 // ---------------------------------------------------------------------------
@@ -173,4 +201,112 @@ export const finalizeTournamentInState = (state, { date, finalizedAt, historical
     reason
   });
   return { ...state, tournament: finalized, series: { ...state.series, [link.seriesId]: series } };
+};
+
+// ---------------------------------------------------------------------------
+// Club database (PHASE 4C)
+// ---------------------------------------------------------------------------
+
+// Rank-enabled Swiss stage in this definition?
+const usesRank = (definition) => definition.stages.some((s) => s.type === 'swiss_bbs' && s.rankEnabled);
+
+// Stores the imported roster (from parseClubDatabaseCsv) and, while the local
+// tournament is in setup, uses its INTEGER average as the club average GBR
+// unless the director entered a value manually.
+export const loadClubDatabaseInState = (state, { parsed, fileName, importedAt }) => {
+  if (parsed.duplicates?.length) {
+    throw new Error(`The club database lists the same player more than once: ${parsed.duplicates.map((d) => `${d.name} (lines ${d.lines.join(', ')})`).join('; ')}. Fix the file and load it again.`);
+  }
+  const clubDatabase = { fileName: fileName || null, importedAt, players: parsed.players, average: parsed.average, validGbrCount: parsed.validGbrCount, invalidGbr: parsed.invalidGbr || [] };
+  return applyClubAverageToSetup({ ...state, clubDatabase });
+};
+
+// Applies the club database average to a tournament still in setup, unless
+// the director's own manual value is set.
+export const applyClubAverageToSetup = (state) => {
+  const inst = state.tournament;
+  const db = state.clubDatabase;
+  if (!inst || inst.status !== 'setup' || !db || db.average == null) return state;
+  const adv = inst.definition.advanced;
+  if (adv.clubAverageSource?.type === 'manual' && adv.clubAverageGbr != null) return state;
+  const advanced = { ...adv, clubAverageGbr: db.average, clubAverageSource: { type: 'club_database', playerCount: db.validGbrCount, fileName: db.fileName } };
+  return { ...state, tournament: updateDefinition(inst, { ...inst.definition, advanced }) };
+};
+
+export const clearClubDatabaseInState = (state) => ({ ...state, clubDatabase: null });
+
+// Adds chosen players (rows of buildPlayerChoices, plus the director's
+// starting GBR) to the local tournament. Series-linked: a player without a
+// series identity gets one created now (exact-name refusal and id rules of
+// createSeriesPlayer); an existing identity is linked. Unlinked tournament:
+// plain participants. `known` = the series registry rows, `idPrefix` its
+// canonical id prefix.
+// entries: [{ name, canonicalPlayerId|null, startingGbr, startingGbrSource }]
+export const addPlayersToTournamentInState = (state, entries, { known = [], idPrefix = null } = {}) => {
+  const link = state.tournament?.definition.seriesLink;
+  let tournament = state.tournament;
+  let series = state.series;
+  entries.forEach((e) => {
+    let canonicalPlayerId = null;
+    if (link) {
+      canonicalPlayerId = e.canonicalPlayerId || null;
+      if (!canonicalPlayerId) {
+        if (!idPrefix) throw new Error('This series has no player id scheme.');
+        const created = createSeriesPlayer(series[link.seriesId] || createSeriesState(), { name: e.name, known, idPrefix });
+        series = { ...series, [link.seriesId]: created.seriesState };
+        canonicalPlayerId = created.player.canonicalPlayerId;
+      }
+    }
+    tournament = addParticipant(tournament, { name: e.name, startingGbr: e.startingGbr, canonicalPlayerId, startingGbrSource: e.startingGbrSource });
+  });
+  return { ...state, tournament, series };
+};
+
+// ---------------------------------------------------------------------------
+// Series definitions (PHASE 4C)
+// ---------------------------------------------------------------------------
+
+// Built-in series configurations (code). A stored definition overrides them.
+export const BUILT_IN_SERIES = { vm2026: vm2026Series };
+
+export const effectiveSeriesDefinition = (state, seriesId) => state.seriesDefinitions?.[seriesId] || BUILT_IN_SERIES[seriesId]?.() || null;
+
+// Only a definition passing validateSeriesForEditor() can be linked to a
+// tournament; an incomplete one (e.g. a new series without competitions yet)
+// is stored as a draft.
+export const isSeriesUsable = (definition) => validateSeriesForEditor(definition).valid;
+
+export const SERIES_PROTECTED = 'SERIES_PROTECTED';
+
+// THE save seam for series definitions (PHASE 4C). Protection is enforced
+// HERE, not in the UI: compared with the currently effective definition and
+// the series' ACTIVE results (the caller's imported historical results — the
+// application layer cannot read the bundled files — plus this state's
+// finalized native results), a destructive edit (removing a result-bearing
+// slot; materially changing or removing a complete competition) is rejected
+// with error.code SERIES_PROTECTED unless `destructive: { reason }` is given.
+// Accepted destructive edits are appended to the definition's changeLog; the
+// stored log can only grow (a caller cannot rewrite earlier entries).
+// options: { historicalResults (required object), destructive: { reason } | null, at }
+export const saveSeriesDefinitionInState = (state, definition, { historicalResults, destructive = null, at = null } = {}) => {
+  if (!isObj(definition) || typeof definition.id !== 'string' || !definition.id || !Array.isArray(definition.tournaments) || !Array.isArray(definition.competitions)) {
+    throw new Error('The series definition is damaged.');
+  }
+  if (!isObj(historicalResults)) throw new Error('Saving a series needs its historical results to check protected tournaments and competitions.');
+  const previous = effectiveSeriesDefinition(state, definition.id);
+  const results = activeSeriesResults(historicalResults, state.series?.[definition.id] || null);
+  const changes = seriesDestructiveChanges(previous, definition, results);
+  // The stored log is always the previous one (never caller-supplied).
+  const { changeLog: _ignored, ...body } = definition;
+  let stored = previous?.changeLog?.length ? { ...body, changeLog: [...previous.changeLog] } : body;
+  if (changes.length) {
+    if (!destructive || !String(destructive.reason ?? '').trim()) {
+      const error = new Error(`This edit is destructive and needs an explicit confirmation with a reason: ${describeDestructiveChanges(changes).join('; ')}.`);
+      error.code = SERIES_PROTECTED;
+      error.changes = changes;
+      throw error;
+    }
+    stored = appendSeriesChangeLog(stored, changes, { reason: destructive.reason, at });
+  }
+  return { ...state, seriesDefinitions: { ...(state.seriesDefinitions || {}), [definition.id]: stored } };
 };

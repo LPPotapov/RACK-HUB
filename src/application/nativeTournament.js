@@ -16,6 +16,7 @@
 //     finishedAt
 //   }
 //   Participant { id (integer, tournament-local), name, startingGbr,
+//                 startingGbrSource ('club_database' | 'series_history' | 'manual'),
 //                 canonicalPlayerId (cross-tournament identity for Series, optional),
 //                 registeredBeforeStart }
 //
@@ -39,7 +40,12 @@ import {
   generateSwissRound,
   isSwissRoundComplete,
   isSwissStageFinished,
-  setSwissDraft
+  registeredRoundOf,
+  resetSwissRound,
+  resolveFixedRackDraft,
+  selectSwissByeRecipient,
+  setSwissDraft,
+  swissParticipantIds
 } from './swissStage.js';
 import { createParticipant, createStandingsRow, createTournamentResult } from '../domain/tournamentResult.js';
 import { validateTournamentDefinition } from '../domain/tournamentDefinition.js';
@@ -88,7 +94,7 @@ export const updateDefinition = (inst, definition) => {
 
 const nextParticipantId = (inst) => inst.participants.reduce((max, p) => Math.max(max, p.id), 0) + 1;
 
-export const addParticipant = (inst, { name, startingGbr, canonicalPlayerId = null }) => {
+export const addParticipant = (inst, { name, startingGbr, canonicalPlayerId = null, startingGbrSource = null }) => {
   const trimmed = String(name ?? '').trim();
   if (!trimmed) throw new Error('Enter a player name.');
   if (!(typeof startingGbr === 'number' && Number.isFinite(startingGbr) && startingGbr > 0)) throw new Error(`Enter a starting GBR for ${trimmed}.`);
@@ -96,7 +102,7 @@ export const addParticipant = (inst, { name, startingGbr, canonicalPlayerId = nu
   if (canonicalPlayerId && inst.participants.some((p) => p.canonicalPlayerId === canonicalPlayerId)) throw new Error(`Player id ${canonicalPlayerId} is already registered.`);
   if (inst.status === 'complete') throw new Error('The tournament is finished.');
 
-  const participant = { id: nextParticipantId(inst), name: trimmed, startingGbr, canonicalPlayerId: canonicalPlayerId || null, registeredBeforeStart: inst.status === 'setup' };
+  const participant = { id: nextParticipantId(inst), name: trimmed, startingGbr, startingGbrSource: startingGbrSource || 'manual', canonicalPlayerId: canonicalPlayerId || null, registeredBeforeStart: inst.status === 'setup' };
   if (inst.status === 'setup') {
     return { ...inst, participants: [...inst.participants, participant], availability: { ...inst.availability, [participant.id]: true } };
   }
@@ -283,9 +289,50 @@ export const generateNextSwissRound = (inst, { random = Math.random } = {}) => {
   return putStage(inst, generateSwissRound(stage, def, inst.definition.advanced, { activePlayerIds, tableLabels: inst.tables, random }));
 };
 
-export const swissStandings = (inst, stageId) => {
+// `throughRound` (optional): frozen standings after that round (round tabs);
+// omitted: the live/latest standings (RESULTS tab).
+export const swissStandings = (inst, stageId, { throughRound = null } = {}) => {
   const def = stageDefs(inst).find((s) => s.id === stageId);
-  return computeSwissStandings(inst.stages[stageId], def, inst.definition.advanced);
+  return computeSwissStandings(inst.stages[stageId], def, inst.definition.advanced, { throughRound });
+};
+
+// Who would get the bye if the next round were generated now (null: even
+// field). Same function generateSwissRound() uses.
+export const nextRoundByePreview = (inst) => {
+  const { def, stage } = requireSwiss(inst);
+  const activePlayerIds = inst.participants.filter((p) => inst.availability[p.id] !== false).map((p) => p.id);
+  if (activePlayerIds.length % 2 === 0 || activePlayerIds.length < 2) return null;
+  const { playerId, rule } = selectSwissByeRecipient(stage, def, inst.definition.advanced, { activePlayerIds });
+  return { playerId, name: inst.participants.find((p) => p.id === playerId)?.name, rule };
+};
+
+// Reset the CURRENT Swiss round (PHASE 4C). Round 2+: back to that round's
+// transition state (availability, late joins and tables are kept, so the
+// director adjusts and regenerates). Round 1: back to setup — definition,
+// players, availability and tables are kept, the stage is discarded.
+//
+// Transition state: the director returns to EXACTLY the selection that
+// generated the reset round — availability is restored from that round's
+// immutable activePlayerIds snapshot, and players registered only for a LATER
+// round (added after this round was generated; they cannot have played) are
+// withdrawn again. Tentative future-round choices never leak backward.
+export const resetCurrentSwissRound = (inst, { confirmed = false } = {}) => {
+  const { def, stage } = requireSwiss(inst);
+  if (inst.finalization) throw new Error('A finalized tournament cannot be reset.');
+  const roundNumber = stage.currentRound;
+  const usedActive = new Set(stage.rounds[roundNumber]?.activePlayerIds || []);
+  const reset = resetSwissRound(stage, roundNumber, { confirmed });
+  const future = new Set(reset.players.filter((p) => registeredRoundOf(p) > roundNumber).map((p) => p.id));
+  const participants = inst.participants.filter((p) => !future.has(p.id));
+  const availability = Object.fromEntries(participants.map((p) => [p.id, usedActive.has(p.id)]));
+  const restored = { ...inst, participants, availability };
+  const stageAfter = { ...reset, players: reset.players.filter((p) => !future.has(p.id)) };
+  if (stageAfter.currentRound === 0) {
+    if (inst.currentStageIndex !== 0) throw new Error('Round 1 of a later stage cannot be reset.');
+    const { [def.id]: _dropped, ...stages } = inst.stages;
+    return { ...restored, status: 'setup', currentStageIndex: null, stages };
+  }
+  return putStage(restored, stageAfter);
 };
 
 // ---------------------------------------------------------------------------
@@ -300,8 +347,15 @@ export const koTransitionPreview = (inst) => {
   if (!ko) throw new Error('There is no stage after this Swiss stage.');
   if (!isSwissStageFinished(stage, def)) throw new Error(`Finish all ${def.rounds} Swiss rounds first.`);
   const standings = computeSwissStandings(stage, def, inst.definition.advanced);
-  const qualifiers = standings.slice(0, def.advancement.count);
-  const override = inst.koSeedOverride[ko.id];
+  // Only players who actually took part in the Swiss stage (a confirmed match
+  // or a generated bye) can qualify; registered-but-never-played players keep
+  // their RESULTS row but are skipped here. Configured standings order applies.
+  const played = swissParticipantIds(stage);
+  const eligible = standings.filter((s) => played.has(s.id));
+  if (eligible.length < def.advancement.count) throw new Error(`The KO stage needs ${def.advancement.count} qualifiers, but only ${eligible.length} players took part in the Swiss stage.`);
+  const qualifiers = eligible.slice(0, def.advancement.count);
+  const stored = inst.koSeedOverride[ko.id];
+  const override = stored && stored.length === qualifiers.length && stored.every((id) => qualifiers.some((q) => q.id === id)) ? stored : null;
   const ordered = override ? override.map((id) => qualifiers.find((q) => q.id === id)) : qualifiers;
   return { koStage: ko, standings, qualifiers, seedOrder: ordered, manuallyAdjusted: !!override };
 };
@@ -346,8 +400,13 @@ const requireKo = (inst) => {
 
 export const setKoMatchDraft = (inst, matchId, draft) => putStage(inst, setKoDraft(requireKo(inst).stage, matchId, draft));
 
-export const confirmKoResult = (inst, matchId, score) => {
+// Fixed-rack KO scores are completed at Confirm exactly like Swiss ones; a
+// race-to score needs both sides (a blank side is never guessed).
+export const confirmKoResult = (inst, matchId, draft) => {
   const { stage } = requireKo(inst);
+  let score = { r1: draft?.r1 ?? null, r2: draft?.r2 ?? null };
+  if (stage.scoring.mode === 'fixed_racks') score = resolveFixedRackDraft(score, stage.scoring.racks);
+  else if (score.r1 == null || score.r2 == null) throw new Error('Enter both scores of a race-to match.');
   return putStage(inst, confirmKoMatch(stage, matchId, score, { gbrConfig: gbrConfig(inst), koGbrWeight: inst.definition.advanced.koGbrWeight, tableLabels: inst.tables }));
 };
 
@@ -473,6 +532,46 @@ export const computeFinalTable = (inst) => {
 };
 
 // ---------------------------------------------------------------------------
+// Participation (PHASE 4C): registration != participation
+// ---------------------------------------------------------------------------
+//
+// A participant PARTICIPATED when they appear in at least one confirmed match
+// of any stage — a played Swiss match, a generated Swiss bye, or a KO match.
+// Someone registered but absent for every round never participated: they may
+// show in the live RESULTS with 0 MP, but the TournamentResult lists them only
+// as a registered participant (`participated: false`), never in standings,
+// so a Series counts no event, Rank, Prestige or placement for them.
+export const participatedPlayerIds = (inst) => {
+  const ids = new Set();
+  stageDefs(inst).forEach((def) => {
+    const stage = inst.stages[def.id];
+    if (!stage) return;
+    if (def.type === 'swiss_bbs') {
+      swissParticipantIds(stage).forEach((id) => ids.add(id));
+    } else {
+      stage.rounds.forEach((r) => r.matches.forEach((m) => {
+        if (!m.done) return;
+        if (m.p1) ids.add(m.p1.playerId);
+        if (m.p2) ids.add(m.p2.playerId);
+      }));
+    }
+  });
+  return ids;
+};
+
+// The final table restricted to players who participated. Placements of
+// non-KO rows are closed up past the removed non-participants (who can only
+// ever be Swiss rows); KO placements are unchanged.
+export const computeParticipantResultTable = (inst) => {
+  const played = participatedPlayerIds(inst);
+  const table = computeFinalTable(inst);
+  const removed = table.filter((r) => !played.has(r.participant.id));
+  return table
+    .filter((r) => played.has(r.participant.id))
+    .map((r) => (r.koWins != null ? r : { ...r, placement: r.placement - removed.filter((x) => x.koWins == null && x.placement < r.placement).length }));
+};
+
+// ---------------------------------------------------------------------------
 // Native TournamentResult — the same generic schema Series consumes
 // ---------------------------------------------------------------------------
 
@@ -504,14 +603,16 @@ const matchHistory = (inst) => {
 // linked (so a Series finds it), else the instance id.
 export const buildNativeTournamentResult = (inst, { date }) => {
   if (inst.status !== 'complete') throw new Error('Finish the tournament before producing its result.');
-  const table = computeFinalTable(inst);
+  const table = computeParticipantResultTable(inst);
+  const played = participatedPlayerIds(inst);
   const swissDef = stageDefs(inst).find((d) => d.type === 'swiss_bbs');
   return createTournamentResult({
     tournamentId: inst.definition.seriesLink?.seriesTournamentId || inst.id,
     name: inst.definition.name,
     date,
     discipline: inst.definition.discipline,
-    participants: inst.participants.map((p) => createParticipant({ playerId: p.canonicalPlayerId, name: p.name })),
+    // Permanent registration (everyone) vs participation (standings only).
+    participants: inst.participants.map((p) => ({ ...createParticipant({ playerId: p.canonicalPlayerId, name: p.name }), participated: played.has(p.id) })),
     standings: table.map((row) => createStandingsRow({
       placement: row.placement,
       playerId: row.participant.canonicalPlayerId,

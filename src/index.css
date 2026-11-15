@@ -2,8 +2,76 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Theme tokens (RGB triplets) behind the `canaletto-*` Tailwind colors.
+   :root = the Canaletto Cup palette (unchanged values). */
+:root {
+  --cl-bg: 11 7 16;
+  --cl-panel: 22 16 26;
+  --cl-panel2: 29 21 34;
+  --cl-border: 60 44 64;
+  --cl-bordergold: 92 74 42;
+  --cl-cream: 243 233 216;
+  --cl-gold: 233 172 63;
+  --cl-goldsoft: 201 154 77;
+  --cl-magenta: 239 47 154;
+  --cl-lavender: 169 152 173;
+  --cl-violet: 239 47 154;
+}
+
+/* Tournament Builder (PHASE 4C) — Vereinsmeisterschaft 2026 design language:
+   deep navy, cyan / electric violet / magenta accents, white text.
+   "gold" is the primary accent role, so it maps to cyan here. */
+.theme-vm {
+  --cl-bg: 12 16 37;
+  --cl-panel: 18 21 45;
+  --cl-panel2: 26 27 56;
+  --cl-border: 46 52 104;
+  --cl-bordergold: 74 58 153;
+  --cl-cream: 247 247 251;
+  --cl-gold: 0 234 242;
+  --cl-goldsoft: 95 212 232;
+  --cl-magenta: 240 0 216;
+  --cl-lavender: 166 171 214;
+  --cl-violet: 137 92 255;
+  background-color: rgb(var(--cl-bg));
+  background-image:
+    radial-gradient(60rem 40rem at 85% -10%, rgb(137 92 255 / 0.16), transparent 60%),
+    radial-gradient(50rem 35rem at -10% 110%, rgb(240 0 216 / 0.10), transparent 60%),
+    linear-gradient(180deg, #0c1025 0%, #12152d 55%, #17142d 100%);
+  background-attachment: fixed;
+  color: rgb(var(--cl-cream));
+}
+
 @layer components {
   .input {
     @apply w-full rounded border border-canaletto-border bg-canaletto-panel2 px-3 py-2 text-sm text-canaletto-cream placeholder:text-canaletto-lavender/50 focus:border-canaletto-gold focus:outline-none;
   }
+
+  /* Builder-only accents (used only inside .theme-vm). */
+  .vm-gradient-text {
+    background-image: linear-gradient(90deg, #00eaf2, #895cff 55%, #f000d8);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .vm-gradient-bar {
+    background-image: linear-gradient(90deg, #00eaf2, #895cff 55%, #f000d8);
+  }
+  .vm-glow {
+    box-shadow: 0 0 0 1px rgb(0 234 242 / 0.35), 0 0 18px rgb(0 234 242 / 0.18);
+  }
+  .vm-glow-magenta {
+    box-shadow: 0 0 0 1px rgb(240 0 216 / 0.35), 0 0 18px rgb(240 0 216 / 0.16);
+  }
+}
+
+/* Translucent panels with a thin luminous edge — builder only. Panel
+   (canaletto/ui.jsx) renders `bg-canaletto-panel`; inside the builder it
+   becomes a very dark translucent surface. */
+.theme-vm .bg-canaletto-panel {
+  background-color: rgb(18 21 45 / 0.78);
+  backdrop-filter: blur(6px);
+}
+.theme-vm .border-canaletto-border {
+  border-color: rgb(var(--cl-border) / 0.9);
 }

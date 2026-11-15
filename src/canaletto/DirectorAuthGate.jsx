@@ -41,7 +41,7 @@ const LoadingScreen = () => (
   </div>
 );
 
-const LoginScreen = ({ auth }) => {
+const LoginScreen = ({ auth, brand }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
@@ -52,8 +52,8 @@ const LoginScreen = ({ auth }) => {
       <div className="w-full max-w-sm rounded border border-canaletto-border bg-canaletto-panel p-6">
         <div className="mb-6 flex flex-col items-center text-center">
           <img src={batforceLogo} alt="Batforce" className="mb-3 h-12 w-12 object-contain" />
-          <div className="font-condensed text-2xl font-black uppercase tracking-wide text-canaletto-cream">RACK HUB</div>
-          <div className="font-condensed text-xs font-bold uppercase tracking-widest text-canaletto-lavender">Canaletto Cup</div>
+          <div className="font-condensed text-2xl font-black uppercase tracking-wide text-canaletto-cream">{brand.title}</div>
+          <div className="font-condensed text-xs font-bold uppercase tracking-widest text-canaletto-lavender">{brand.subtitle}</div>
         </div>
         <div className="space-y-3">
           <div>
@@ -95,12 +95,17 @@ const AccessDenied = ({ auth }) => (
   </div>
 );
 
-export const DirectorAuthGate = ({ children }) => {
+// `brand`: the login-screen heading of the entry point (PHASE 4C). The
+// default is the Canaletto director app, unchanged; the Tournament Builder
+// passes its own (BuilderEntry.jsx).
+export const CANALETTO_LOGIN_BRAND = { title: 'RACK HUB', subtitle: 'Canaletto Cup' };
+
+export const DirectorAuthGate = ({ children, brand = CANALETTO_LOGIN_BRAND }) => {
   const auth = useFirebaseAuth();
 
   if (!isFirebaseConfigured) return children;
   if (auth.loading) return <LoadingScreen />;
-  if (!auth.user) return <LoginScreen auth={auth} />;
+  if (!auth.user) return <LoginScreen auth={auth} brand={brand} />;
   if (!auth.isDirector) return <AccessDenied auth={auth} />;
   return children;
 };

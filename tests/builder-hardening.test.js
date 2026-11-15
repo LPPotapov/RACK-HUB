@@ -73,7 +73,7 @@ const pilotDefinition = () => {
   const preset = definitionFromPreset('swiss-4r-6racks', { id: 'pilot-def' });
   const defaults = vm2026SlotDefaults(SLOT.seriesTournamentId);
   const def = applySeriesSlotDefaults({ ...preset, seriesLink: SLOT }, defaults);
-  return { ...def, name: defaults.name, advanced: { ...def.advanced, clubAverageGbr: 1537.5, clubAverageSource: { type: 'manual' } } };
+  return { ...def, name: defaults.name, advanced: { ...def.advanced, clubAverageGbr: 1538, clubAverageSource: { type: 'manual' } } };
 };
 
 const pilotSetup = (players = PILOT) => {
@@ -371,7 +371,13 @@ test('?builder=1 is served through the existing DirectorAuthGate', () => {
   assert.match(app, /lazy\(\(\) => import\('\.\/builder\/BuilderEntry\.jsx'\)\)/);
   assert.doesNotMatch(app, /TournamentBuilderApp/, 'App never renders the builder without the gate');
   assert.match(entry, /import \{ DirectorAuthGate \} from '\.\.\/canaletto\/DirectorAuthGate\.jsx';/);
-  assert.match(entry, /<DirectorAuthGate>\s*<TournamentBuilderApp \/>\s*<\/DirectorAuthGate>/);
+  assert.match(entry, /<DirectorAuthGate brand=\{BUILDER_LOGIN_BRAND\}>\s*<TournamentBuilderApp \/>\s*<\/DirectorAuthGate>/);
+  // PHASE 4C: the builder login says "Tournament Builder"; Canaletto keeps its default.
+  assert.match(entry, /BUILDER_LOGIN_BRAND = \{ title: 'RACK HUB', subtitle: 'Tournament Builder' \}/);
+  const gate = read('../src/canaletto/DirectorAuthGate.jsx');
+  assert.match(gate, /CANALETTO_LOGIN_BRAND = \{ title: 'RACK HUB', subtitle: 'Canaletto Cup' \}/);
+  assert.match(gate, /brand = CANALETTO_LOGIN_BRAND/);
+  assert.match(read('../src/canaletto/CanalettoDirectorEntry.jsx'), /<DirectorAuthGate>/, 'the Canaletto entry keeps the default branding');
   // Public-domain landing/archive and ?live= routes are resolved before the builder branch.
   assert.ok(app.indexOf("route.kind === 'live'") < app.indexOf("params.has('builder')"));
   assert.ok(app.indexOf("route.kind === 'landing'") < app.indexOf("params.has('builder')"));

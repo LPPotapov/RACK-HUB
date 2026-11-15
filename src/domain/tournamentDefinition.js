@@ -281,7 +281,7 @@ export const validateTournamentDefinition = (definition) => {
   ['rp_per_round', 'rp_per_mp', 'rp_elo_multiplier'].forEach((k) => { if (!(typeof adv[k] === 'number' && adv[k] >= 0)) errors.push(`Advanced: ${k} must be zero or more.`); });
   if (!RANKING_SYSTEMS.includes(adv.ranking_system)) errors.push('Advanced: standings order must be Classic or Rack Differential.');
   if (!(typeof adv.koGbrWeight === 'number' && adv.koGbrWeight >= 0 && adv.koGbrWeight <= 1)) errors.push('Advanced: KO GBR weight must be between 0 and 1.');
-  if (adv.clubAverageGbr != null && !(typeof adv.clubAverageGbr === 'number' && adv.clubAverageGbr > 0)) errors.push('Advanced: club average GBR must be a positive number or empty.');
+  if (adv.clubAverageGbr != null && !(Number.isInteger(adv.clubAverageGbr) && adv.clubAverageGbr > 0)) errors.push('Club average GBR must be a positive whole number (e.g. 1538) or empty.');
   // Event Score's field factor F = field average / club average. The legacy
   // app silently used F = 1 when no club database was imported; a real
   // tournament must not, so Rank cannot start without the club average.
