@@ -32,6 +32,7 @@ import { DEFAULT_KO_GBR_WEIGHT as CANALETTO_KO_GBR_WEIGHT } from './canalettoKo.
 import { assignKoTable, confirmKoMatch, createKoBracket, isKoStageComplete, koChampion, koPlacements, koPlayerSummary, setKoDraft } from './koStage.js';
 import {
   addSwissLatePlayer,
+  applySwissManualPairings,
   assignSwissTable,
   closeSwissStage,
   computeSwissStandings,
@@ -45,7 +46,11 @@ import {
   resolveFixedRackDraft,
   selectSwissByeRecipient,
   setSwissDraft,
-  swissParticipantIds
+  swissParticipantIds,
+  swissPreviousMeetings,
+  swissReseedStatus,
+  swissRoundRepeats,
+  validateSwissManualPairings
 } from './swissStage.js';
 import { createParticipant, createStandingsRow, createTournamentResult } from '../domain/tournamentResult.js';
 import { validateTournamentDefinition } from '../domain/tournamentDefinition.js';
@@ -294,6 +299,34 @@ export const generateNextSwissRound = (inst, { random = Math.random } = {}) => {
 export const swissStandings = (inst, stageId, { throughRound = null } = {}) => {
   const def = stageDefs(inst).find((s) => s.id === stageId);
   return computeSwissStandings(inst.stages[stageId], def, inst.definition.advanced, { throughRound });
+};
+
+// PHASE 4D — pairing review and manual reseeding of the CURRENT round.
+// Everything is delegated to swissStage.js; matches stay the canonical
+// SwissMatch shape, so scoring/standings/history treat them like any other.
+export const swissPairingReview = (inst, roundNumber) => {
+  const { stage } = requireSwiss(inst);
+  const round = stage.rounds[roundNumber];
+  const meetings = swissPreviousMeetings(stage, roundNumber);
+  return {
+    method: round?.pairing?.method || 'auto',
+    auto: round?.pairing?.auto ?? null,
+    acceptedRepeats: round?.pairing?.acceptedRepeats || [],
+    repeats: swissRoundRepeats(stage, roundNumber),
+    reseed: swissReseedStatus(stage, roundNumber),
+    meetings
+  };
+};
+
+export const checkSwissManualPairings = (inst, pairs) => {
+  const { stage } = requireSwiss(inst);
+  return validateSwissManualPairings(stage, stage.currentRound, pairs);
+};
+
+export const applyManualSwissPairings = (inst, pairs, options = {}) => {
+  const { stage } = requireSwiss(inst);
+  if (inst.finalization) throw new Error('A finalized tournament cannot be re-paired.');
+  return putStage(inst, applySwissManualPairings(stage, stage.currentRound, pairs, options));
 };
 
 // Who would get the bye if the next round were generated now (null: even

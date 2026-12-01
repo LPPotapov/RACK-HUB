@@ -338,6 +338,12 @@ A separate test checks that Swiss standings equal a direct replay through the ex
 
 **Browser walkthrough (manual, not part of `npm test`):** a headless-Chrome CDP script drives the built app with real typed input, clicks and file uploads. It runs the pilot (slot defaults, club database import, roster picking, scores, correction, table edits, absence, late join, finalize, reload/resume, correct and Replace, backup download, discard, restore, corrupt storage) and a KO flow (advance, upstream correction, invalid score). Firebase must be unconfigured for that build (`vite build --mode <m>` with an empty `.env.<m>.local`) because the gate otherwise shows the sign-in, which is checked separately against the normal build.
 
+### Phase 4D — Swiss repeat avoidance, manual reseeding, Series tabs
+
+`tests/builder-phase4d-pairing.test.js` checks every "minimum repeats" claim against an independent brute-force enumeration of all perfect matchings (A–G: 6/7-player fields, byes, absent/returning players, late joiners, constructed greedy traps, impossible fields, exhausted search budget; C2 shows the old greedy produced avoidable repeats). H–M cover manual reseeding: swaps, rejected pairings, the fixed bye, drafts, blocking after a confirmed match, history in later rounds, and persistence/backup. R1–R5 (review follow-up) cover reseed → confirm → Reset Round → regenerate without stale state, side-only swaps as no-ops, loading pre-Phase-4D rounds without optimality claims, deterministic search-budget exhaustion with the "not established" message, and moved matchups (table only) vs new opponent pairings.
+
+`tests/builder-phase4d-series-ui.test.js` covers "Running" terminology, dynamic competition tabs, and podium colors only for engine-awarded medals.
+
 ### Phase 4C — director UX, Swiss correctness, Series management
 
 `tests/builder-phase4c.test.js` covers:

@@ -8,7 +8,7 @@
 //   - historical results are never touched by an edit.
 // Internal ids (series, slots, competitions, players) are never shown.
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActionButton, Panel } from '../canaletto/ui.jsx';
 import { BUILT_IN_SERIES, effectiveSeriesDefinition, saveSeriesDefinitionInState, SERIES_PROTECTED } from '../application/builderState.js';
 import {
@@ -29,10 +29,11 @@ import {
   validateSeriesForEditor
 } from '../application/seriesEditor.js';
 import { ErrorList, Field, Select, TextInput, Toggle } from './builderUi.jsx';
+import { competitionStatusLine, competitionTabs, podiumStyleFor, selectCompetition, seriesStatusLabel } from './seriesPresentation.js';
 import { activeResultsFor, findSeries, historicalResultsFor, playedSlots, seriesEntries, seriesStandingsFor, slotDisplayName } from './seriesCatalog.js';
 
 const Tab = ({ active, onClick, children }) => (
-  <button type="button" onClick={onClick} className={`shrink-0 rounded px-3 py-1.5 font-condensed text-sm font-bold uppercase tracking-wider ${active ? 'bg-canaletto-gold text-black' : 'border border-canaletto-border text-canaletto-lavender hover:text-canaletto-cream'}`}>{children}</button>
+  <button type="button" role="tab" aria-selected={active} onClick={onClick} className={`shrink-0 rounded px-3 py-1.5 font-condensed text-sm font-bold uppercase tracking-wider ${active ? 'bg-canaletto-gold text-black' : 'border border-canaletto-border text-canaletto-lavender hover:text-canaletto-cream'}`}>{children}</button>
 );
 
 // ---------------------------------------------------------------------------
@@ -64,7 +65,7 @@ export const SeriesOverview = ({ state, applyState, onOpen }) => {
               <div className="font-condensed text-2xl font-black uppercase tracking-wide text-canaletto-cream">{e.definition.name}</div>
               <div className="mt-1 text-sm text-canaletto-lavender">{[e.definition.season, `${progress.played}/${progress.total} tournaments played`, `${e.definition.competitions.length} competitions`].filter(Boolean).join(' · ')}</div>
               <div className={`mt-2 font-condensed text-xs font-bold uppercase tracking-widest ${!valid ? 'text-canaletto-magenta' : progress.complete ? 'text-canaletto-gold' : 'text-canaletto-violet'}`}>
-                {!valid ? 'Draft — incomplete configuration' : progress.complete ? 'Complete' : 'In progress'}
+                {!valid ? 'Draft — incomplete configuration' : seriesStatusLabel(progress.complete)}
               </div>
             </button>
           );
@@ -251,16 +252,36 @@ const CompetitionsTab = ({ entry, edit }) => {
   );
 };
 
-const StandingsTab = ({ entry, state }) => {
+// PHASE 4D: one competition at a time, chosen from tabs generated from the
+// Series definition (configured order). Podium colors only for medals the
+// Series engine awarded (seriesPresentation.podiumStyleFor).
+const StandingsTab = ({ entry, state, selectedId, onSelect }) => {
   const all = seriesStandingsFor(entry.id, state);
+  const tabBar = useRef(null);
+  const shownId = selectCompetition(all, selectedId)?.competition.id;
+  useEffect(() => {
+    // Keep the active competition tab visible in the scrollable tab bar (phones).
+    const el = tabBar.current?.querySelector('[aria-selected="true"]');
+    if (el && tabBar.current) tabBar.current.scrollLeft = el.offsetLeft - tabBar.current.offsetLeft - 8;
+  }, [shownId]);
   if (all.length === 0) return <Panel title="Standings"><div className="text-sm text-canaletto-lavender">No competitions configured.</div></Panel>;
-  return all.map(({ competition, standings }) => {
-    const total = competition.tournamentIds.length;
-    const played = total - standings.missingTournamentIds.length;
-    return (
-      <Panel key={competition.id} title={competition.name} right={<span className={`font-condensed text-xs font-bold uppercase tracking-widest ${standings.complete ? 'text-canaletto-gold' : 'text-canaletto-violet'}`}>{standings.complete ? 'Complete' : 'Provisional'}</span>}>
+  const tabs = competitionTabs(all);
+  const current = selectCompetition(all, selectedId);
+  const { competition, standings } = current;
+  const status = competitionStatusLine(competition, standings);
+  return (
+    <div className="space-y-3">
+      <div ref={tabBar} className="-mx-1 flex max-w-full gap-1 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Competitions" data-testid="competition-tabs">
+        {tabs.map((t) => (
+          <Tab key={t.id} active={t.id === competition.id} onClick={() => onSelect(t.id)}>{t.name}</Tab>
+        ))}
+      </div>
+      <Panel
+        title={competition.name}
+        right={<span data-testid="competition-status" className={`font-condensed text-xs font-bold uppercase tracking-widest ${standings.complete ? 'text-canaletto-gold' : 'text-canaletto-violet'}`}>{status.text}</span>}
+      >
         <div className="mb-2 text-xs text-canaletto-lavender" data-testid={`series-standings-${competition.id}`}>
-          {played}/{total} events · {SERIES_METRICS[competitionForm(competition).metric].label} · sum
+          {status.played}/{status.total} events · {SERIES_METRICS[competitionForm(competition).metric].label} · sum
           {standings.complete && standings.rows.some((r) => r.title || r.medal) && <> · {standings.rows.filter((r) => r.title || r.medal).map((r) => `${r.title || r.medal}: ${r.player}`).join(' · ')}</>}
         </div>
         {standings.rows.length === 0
@@ -268,24 +289,40 @@ const StandingsTab = ({ entry, state }) => {
           : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[22rem] text-sm">
-                <thead><tr className="text-left font-condensed text-xs uppercase tracking-widest text-canaletto-lavender"><th className="py-1 pr-2">Pos</th><th>Player</th><th className="text-right">Total</th><th className="text-right">Events</th><th className="pl-3">Award</th></tr></thead>
+                <thead><tr className="text-left font-condensed text-xs uppercase tracking-widest text-canaletto-lavender"><th className="py-1 pl-2 pr-2">Pos</th><th>Player</th><th className="text-right">Total</th><th className="text-right">Events</th><th className="pl-3">Award</th></tr></thead>
                 <tbody>
-                  {standings.rows.map((r) => (
-                    <tr key={r.playerKey} className="border-t border-canaletto-border text-canaletto-cream">
-                      <td className="py-1 pr-2 font-condensed font-black text-canaletto-gold">{r.position}</td><td>{r.player}</td><td className="text-right">{r.total}</td><td className="text-right">{r.events}</td><td className="pl-3 font-bold text-canaletto-gold">{r.title || r.medal || ''}</td>
-                    </tr>
-                  ))}
+                  {standings.rows.map((r) => {
+                    const podium = podiumStyleFor(standings, r);
+                    return (
+                      <tr
+                        key={r.playerKey}
+                        data-medal={podium?.medal || undefined}
+                        className="border-t border-canaletto-border text-canaletto-cream"
+                        style={podium ? { boxShadow: `inset 3px 0 0 ${podium.color}`, backgroundColor: `${podium.color}14` } : undefined}
+                      >
+                        <td className="py-1 pl-2 pr-2 font-condensed font-black text-canaletto-gold" style={podium ? { color: podium.color } : undefined}>{r.position}</td>
+                        <td className={podium ? 'font-bold' : ''} style={podium ? { color: podium.color } : undefined}>{r.player}</td>
+                        <td className="text-right">{r.total}</td>
+                        <td className="text-right">{r.events}</td>
+                        <td className="whitespace-nowrap pl-3 font-bold text-canaletto-gold" style={podium ? { color: podium.color } : undefined}>
+                          {podium && <span aria-hidden="true" className="mr-1 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ backgroundColor: podium.color }} />}
+                          {[r.title, r.medal].filter(Boolean).join(' · ')}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
       </Panel>
-    );
-  });
+    </div>
+  );
 };
 
 export const SeriesDetail = ({ seriesId, state, applyState, onBack }) => {
   const [tab, setTab] = useState('general');
+  const [competitionId, setCompetitionId] = useState(null); // selected standings tab, kept across sections
   const [pending, setPending] = useState(null); // { next, message } — destructive edit awaiting a reason
   const [reason, setReason] = useState('');
   const entry = findSeries(seriesId, state);
@@ -343,7 +380,7 @@ export const SeriesDetail = ({ seriesId, state, applyState, onBack }) => {
       {tab === 'general' && <GeneralTab key={`${entry.definition.name}:${entry.definition.season}`} entry={entry} edit={edit} />}
       {tab === 'tournaments' && <TournamentsTab entry={entry} state={state} edit={edit} />}
       {tab === 'competitions' && <CompetitionsTab entry={entry} edit={edit} />}
-      {tab === 'standings' && <StandingsTab entry={entry} state={state} />}
+      {tab === 'standings' && <StandingsTab entry={entry} state={state} selectedId={competitionId} onSelect={setCompetitionId} />}
       {changeLog.length > 0 && (
         <Panel title="Change log">
           <ul className="space-y-1 text-xs text-canaletto-lavender" data-testid="series-change-log">

@@ -25,6 +25,7 @@ import {
   setKoSeedOrder,
   setSwissMatchDraft,
   startKoFromSwiss,
+  swissPairingReview,
   swissStandings
 } from '../application/nativeTournament.js';
 import { describeScoring, koWinProbability } from '../application/koStage.js';
@@ -35,6 +36,7 @@ import { PlayerPicker } from './PlayerPicker.jsx';
 import { findSeries, historicalResultsFor, seriesImpact, slotDisplayName } from './seriesCatalog.js';
 import { TablesEditor } from './SetupView.jsx';
 import { SwissMatchCard, TableChoice } from './SwissMatchCard.jsx';
+import { EditPairingsModal, PairingNotice } from './EditPairingsModal.jsx';
 
 const fmt = (n, digits = 0) => (n == null ? '—' : Number(n).toFixed(digits));
 const signed = (n) => (n > 0 ? `+${n}` : `${n}`);
@@ -205,6 +207,7 @@ const SwissView = ({ inst, state, apply, applyState }) => {
   const finished = isSwissStageFinished(stage, def);
   const nextStage = inst.definition.stages[inst.currentStageIndex + 1];
   const d = inst.definition.advanced.d;
+  const reseed = swissPairingReview(inst, current).reseed;
 
   return (
     <div className="space-y-4">
@@ -224,6 +227,7 @@ const SwissView = ({ inst, state, apply, applyState }) => {
             <div className="mb-3 text-xs text-canaletto-lavender">
               {round.matches.filter((m) => !m.done && !m.bye).length} open · {round.matches.filter((m) => m.done && !m.bye).length} confirmed{round.number !== current ? ' · earlier round (results can still be corrected)' : ''}
             </div>
+            <PairingNotice inst={inst} roundNumber={round.number} />
             <div className="grid gap-2 md:grid-cols-2 2xl:grid-cols-3">
               {round.matches.map((m) => (
                 <SwissMatchCard
@@ -240,7 +244,11 @@ const SwissView = ({ inst, state, apply, applyState }) => {
             </div>
             {round.number === current && (
               <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <ActionButton variant="danger" onClick={() => setModal('reset')}>Reset Round {current}</ActionButton>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <ActionButton variant="danger" onClick={() => setModal('reset')}>Reset Round {current}</ActionButton>
+                  <ActionButton variant="outline" disabled={!reseed.allowed} onClick={() => setModal('edit')}>Edit Pairings</ActionButton>
+                  {!reseed.allowed && <span className="text-xs text-canaletto-lavender" data-testid="reseed-blocked">{reseed.reason}</span>}
+                </div>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   {!finished && <ActionButton disabled={!roundDone} onClick={() => setModal('round')}>{roundDone ? `Prepare Round ${current + 1}` : 'Confirm every match to continue'}</ActionButton>}
                   {finished && nextStage && <ActionButton onClick={() => setModal('ko')}>Proceed to {nextStage.name}</ActionButton>}
@@ -272,6 +280,7 @@ const SwissView = ({ inst, state, apply, applyState }) => {
         />
       )}
       {modal === 'ko' && <KoTransitionModal inst={inst} apply={apply} onClose={() => setModal(null)} />}
+      {modal === 'edit' && <EditPairingsModal inst={inst} round={stage.rounds[current]} apply={apply} onClose={() => setModal(null)} />}
     </div>
   );
 };
@@ -472,7 +481,7 @@ const SeriesImpact = ({ impact, finalized }) => impact.map(({ competition, befor
         <div className="rounded border border-canaletto-border bg-canaletto-panel2 px-3 py-2">
           <div className="font-condensed text-[11px] font-bold uppercase tracking-widest text-canaletto-lavender">Status</div>
           <div className={after.complete ? 'font-bold text-canaletto-gold' : 'text-canaletto-cream'}>
-            {after.complete ? (before.complete || finalized ? 'COMPLETE' : 'becomes COMPLETE') : `provisional · ${after.missingTournamentIds.length} event(s) to go`}
+            {after.complete ? (before.complete || finalized ? 'COMPLETE' : 'becomes COMPLETE') : `RUNNING · ${after.missingTournamentIds.length} event(s) to go`}
           </div>
         </div>
         <div className="rounded border border-canaletto-border bg-canaletto-panel2 px-3 py-2">
