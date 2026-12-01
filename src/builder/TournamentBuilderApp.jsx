@@ -10,28 +10,37 @@
 // Persistence: the whole BuilderState (tournament + finalized Series results
 // + builder-created Series players) is saved to this browser's localStorage
 // under a versioned builder key (application/builderState.js) after every
-// change, and can be exported/restored as a JSON backup. No cloud sync yet;
-// the BuilderState document and projectLiveState() are the boundaries a
-// later cloud/live integration will use.
+// change, and can be exported/restored as a JSON backup.
+// PHASE 5: optional, explicitly activated cloud sync of the same BuilderState
+// document to the VM workspace (useVmCloudSync / CloudControls). The
+// workspace (production / test) is resolved from the URL. H1: the state and
+// its cloud provenance are saved together in ONE localStorage record per
+// workspace (application/builderLocalRecord.js), and only one tab per
+// browser and workspace may edit (BuilderTabGuard.jsx).
 
-import { Component, useEffect, useRef, useState } from 'react';
+import { Component, useCallback, useEffect, useRef, useState } from 'react';
 import { ActionButton, PageHeader, Panel, StatusBadge } from '../canaletto/ui.jsx';
 import {
   applyClubAverageToSetup,
   backupFileName,
-  clearBuilderStorage,
   createBuilderBackup,
   createBuilderState,
-  loadBuilderState,
-  parseBuilderBackup,
-  saveBuilderState
+  parseBuilderBackup
 } from '../application/builderState.js';
+import { clearLocalRecord, loadLocalRecord, saveLocalRecord } from '../application/builderLocalRecord.js';
 import { createTournamentInstance, currentStage, currentStageDef, startTournament } from '../application/nativeTournament.js';
 import { definitionFromPreset, emptyDefinition, SWISS_PRESETS } from '../domain/tournamentDefinition.js';
 import { Banner } from './builderUi.jsx';
 import { SeriesDetail, SeriesOverview } from './SeriesViews.jsx';
 import { RunView } from './RunView.jsx';
 import { SetupView } from './SetupView.jsx';
+import { CloudControls } from './CloudControls.jsx';
+import { useVmCloudSync } from './useVmCloudSync.js';
+import { currentVmWorkspace } from '../firebase/vmCloudPaths.js';
+import { isFirebaseConfigured } from '../firebase/firebaseApp.js';
+import { useFirebaseAuth } from '../firebase/useFirebaseAuth.js';
+
+const WORKSPACE = currentVmWorkspace();
 
 const storage = () => {
   try {
@@ -198,7 +207,7 @@ const Home = ({ state, onResume, onCreate, onDiscard, onExport, onRestore }) => 
 
 const initial = () => {
   const s = storage();
-  return s ? loadBuilderState(s) : { state: createBuilderState(), error: null, raw: null };
+  return s ? loadLocalRecord(s, WORKSPACE, { createEmpty: createBuilderState }) : { state: createBuilderState(), cloud: null, error: null, raw: null, migrated: false };
 };
 
 const TournamentBuilderApp = () => {
@@ -209,15 +218,24 @@ const TournamentBuilderApp = () => {
   const [view, setView] = useState('home');
   const [error, setError] = useState(null);
   const stateRef = useRef(state);
+  // Cloud provenance of `state` ({ ackRevision, ackHash } | null) — always
+  // saved in the same record as the state.
+  const [cloudLink, setCloudLink] = useState(boot.cloud ? { ackRevision: boot.cloud.baseRevision, ackHash: boot.cloud.ackHash } : null);
 
   // Never overwrite unreadable stored data until the director decided.
   useEffect(() => {
     if (loadProblem) return;
     const s = storage();
-    if (s && !saveBuilderState(s, state)) setError('This browser refused to save the tournament (storage full or blocked). Export a backup now.');
-  }, [state, loadProblem]);
+    const cloudMeta = cloudLink ? { baseRevision: cloudLink.ackRevision, ackHash: cloudLink.ackHash } : null;
+    if (s && !saveLocalRecord(s, WORKSPACE, state, cloudMeta)) setError('This browser refused to save the tournament (storage full or blocked). Export a backup now.');
+  }, [state, cloudLink, loadProblem]);
 
   const commit = (next) => { stateRef.current = next; setState(next); };
+  const auth = useFirebaseAuth();
+  // Adopting a cloud version replaces the whole local BuilderState exactly
+  // as stored (like a backup restore) — no command runs over it.
+  const adopt = useCallback((next) => { stateRef.current = next; setState(next); }, []);
+  const cloud = useVmCloudSync({ ws: WORKSPACE, state, enabled: isFirebaseConfigured && auth.isDirector && !loadProblem, onAdopt: adopt, link: cloudLink, onLinkChange: setCloudLink });
   // Runs a pure command on the whole BuilderState; shows its error instead.
   const applyState = (command) => {
     try {
@@ -250,7 +268,7 @@ const TournamentBuilderApp = () => {
               <div className="text-canaletto-lavender">Nothing has been changed. Download the saved data for inspection, then discard it to start fresh (or restore a backup afterwards).</div>
               <div className="flex gap-2">
                 {loadProblem.raw && <ActionButton variant="outline" onClick={() => download('rackhub-builder-unreadable.json', loadProblem.raw)}>Download saved data</ActionButton>}
-                <ActionButton variant="danger" onClick={() => { const s = storage(); if (s) clearBuilderStorage(s); setLoadProblem(null); }}>Discard saved data</ActionButton>
+                <ActionButton variant="danger" onClick={() => { const s = storage(); if (s) clearLocalRecord(s, WORKSPACE); setLoadProblem(null); }}>Discard saved data</ActionButton>
               </div>
             </div>
           </Panel>
@@ -297,6 +315,7 @@ const TournamentBuilderApp = () => {
             )}
           />
         )}
+        <CloudControls ws={WORKSPACE} cloud={cloud} state={state} migrated={boot.migrated} onExport={() => exportBackup(stateRef.current)} />
         <Banner message={error} onClose={() => setError(null)} />
         <BuilderErrorBoundary onExport={() => exportBackup(stateRef.current)} onReset={() => setView('home')}>
           {section === 'tournaments' && !working && (
@@ -306,7 +325,9 @@ const TournamentBuilderApp = () => {
               onCreate={(definition) => { commit(applyClubAverageToSetup({ ...stateRef.current, tournament: createTournamentInstance({ id: definition.id, definition }) })); setView('tournament'); }}
               onDiscard={() => commit({ ...stateRef.current, tournament: null })}
               onExport={() => exportBackup(stateRef.current)}
-              onRestore={(restored) => { commit(restored); setError(null); setView('home'); }}
+              // A restored backup has no cloud provenance: cloud sync turns
+              // off until the director explicitly publishes or resumes.
+              onRestore={(restored) => { commit(restored); setCloudLink(null); setError(null); setView('home'); }}
             />
           )}
           {working && inst.status === 'setup' && <SetupView inst={inst} state={state} apply={apply} applyState={applyState} onStart={() => apply((i) => startTournament(i))} />}

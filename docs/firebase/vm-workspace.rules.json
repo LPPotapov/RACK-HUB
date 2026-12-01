@@ -1,0 +1,61 @@
+{
+  "rules": {
+    "rackhub": {
+      "$workspace": {
+        ".read": "($workspace === 'vm2026' || $workspace === 'vm2026Test') && auth != null && (auth.uid === '30O2lFXg0oXd5LUP2NS9mSy4Syz1' || auth.uid === '9xjiDwmIBOVcjq8t3rZDzd1Fw8n1')",
+        ".write": "($workspace === 'vm2026' || $workspace === 'vm2026Test') && auth != null && (auth.uid === '30O2lFXg0oXd5LUP2NS9mSy4Syz1' || auth.uid === '9xjiDwmIBOVcjq8t3rZDzd1Fw8n1') && newData.exists()",
+        ".validate": "newData.hasChildren(['revision', 'privateState', 'publicTournament', 'publicSeries']) && newData.child('revision').isNumber() && newData.child('revision').val() % 1 === 0 && (data.child('revision').exists() ? newData.child('revision').val() === data.child('revision').val() + 1 : newData.child('revision').val() === 1) && newData.child('publicTournament').child('revision').val() === newData.child('revision').val() && newData.child('publicSeries').child('revision').val() === newData.child('revision').val()",
+        "revision": {
+          ".validate": "newData.isNumber() && newData.val() % 1 === 0 && (data.exists() ? newData.val() === data.val() + 1 : newData.val() === 1)"
+        },
+        "privateState": {
+          ".validate": "newData.hasChildren(['schema', 'json']) && newData.child('schema').val() === 'rackhub.vm.private.v1' && newData.child('json').isString() && (data.parent().child('revision').exists() ? newData.parent().child('revision').val() === data.parent().child('revision').val() + 1 : newData.parent().child('revision').val() === 1)",
+          "schema": {
+            ".validate": "newData.val() === 'rackhub.vm.private.v1'"
+          },
+          "json": {
+            ".validate": "newData.isString()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "publicTournament": {
+          ".read": "$workspace === 'vm2026' || $workspace === 'vm2026Test'",
+          ".validate": "newData.hasChildren(['schema', 'revision', 'json']) && newData.child('schema').val() === 'rackhub.vm.public-tournament.v1' && newData.child('json').isString() && newData.child('revision').val() === newData.parent().child('revision').val() && (data.parent().child('revision').exists() ? newData.parent().child('revision').val() === data.parent().child('revision').val() + 1 : newData.parent().child('revision').val() === 1)",
+          "schema": {
+            ".validate": "newData.val() === 'rackhub.vm.public-tournament.v1'"
+          },
+          "revision": {
+            ".validate": "newData.isNumber()"
+          },
+          "json": {
+            ".validate": "newData.isString()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "publicSeries": {
+          ".read": "$workspace === 'vm2026' || $workspace === 'vm2026Test'",
+          ".validate": "newData.hasChildren(['schema', 'revision', 'json']) && newData.child('schema').val() === 'rackhub.vm.public-series.v1' && newData.child('json').isString() && newData.child('revision').val() === newData.parent().child('revision').val() && (data.parent().child('revision').exists() ? newData.parent().child('revision').val() === data.parent().child('revision').val() + 1 : newData.parent().child('revision').val() === 1)",
+          "schema": {
+            ".validate": "newData.val() === 'rackhub.vm.public-series.v1'"
+          },
+          "revision": {
+            ".validate": "newData.isNumber()"
+          },
+          "json": {
+            ".validate": "newData.isString()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}

@@ -371,7 +371,8 @@ test('?builder=1 is served through the existing DirectorAuthGate', () => {
   assert.match(app, /lazy\(\(\) => import\('\.\/builder\/BuilderEntry\.jsx'\)\)/);
   assert.doesNotMatch(app, /TournamentBuilderApp/, 'App never renders the builder without the gate');
   assert.match(entry, /import \{ DirectorAuthGate \} from '\.\.\/canaletto\/DirectorAuthGate\.jsx';/);
-  assert.match(entry, /<DirectorAuthGate brand=\{BUILDER_LOGIN_BRAND\}>\s*<TournamentBuilderApp \/>\s*<\/DirectorAuthGate>/);
+  // PHASE 5 (H1): the single-active-tab guard sits inside the gate.
+  assert.match(entry, /<DirectorAuthGate brand=\{BUILDER_LOGIN_BRAND\}>[\s\S]*?<BuilderTabGuard ws=\{currentVmWorkspace\(\)\}>\s*<TournamentBuilderApp \/>\s*<\/BuilderTabGuard>\s*<\/DirectorAuthGate>/);
   // PHASE 4C: the builder login says "Tournament Builder"; Canaletto keeps its default.
   assert.match(entry, /BUILDER_LOGIN_BRAND = \{ title: 'RACK HUB', subtitle: 'Tournament Builder' \}/);
   const gate = read('../src/canaletto/DirectorAuthGate.jsx');

@@ -7,6 +7,7 @@ import { validatePublicState } from '../src/application/canalettoPublicState.js'
 import {
   CANALETTO_PUBLIC_HOSTNAME,
   isCanalettoArchive2026Path,
+  isVmPublicHostname,
   normalizeCanalettoPath,
   resolveCanalettoRoute
 } from '../src/canaletto/publicDomain.js';
@@ -67,6 +68,50 @@ test('director host ?live=livescore still resolves to the live (Firebase-backed)
 test('director host ?legacy=1 still resolves to the legacy app', () => {
   const route = resolveCanalettoRoute({ hostname: DIRECTOR_HOSTNAME, pathname: '/', search: '?legacy=1' });
   assert.deepEqual(route, { kind: 'legacy' });
+});
+
+// ---------------------------------------------------------------------------
+// VM hosts (Firebase Hosting target `vm`, site rack-hub-vm) and `?vm=1`.
+// ---------------------------------------------------------------------------
+
+test('every VM host root resolves to the public VM app, never the director app', () => {
+  ['vm.bc-joes.de', 'rack-hub-vm.web.app', 'rack-hub-vm.firebaseapp.com'].forEach((hostname) => {
+    assert.ok(isVmPublicHostname(hostname));
+    assert.deepEqual(resolveCanalettoRoute({ hostname, pathname: '/', search: '' }), { kind: 'vmPublic' });
+    assert.deepEqual(resolveCanalettoRoute({ hostname, pathname: '/anything', search: '?legacy=1' }), { kind: 'vmPublic' });
+  });
+});
+
+test('VM host ?builder=1 resolves to the authenticated Tournament Builder', () => {
+  assert.deepEqual(resolveCanalettoRoute({ hostname: 'vm.bc-joes.de', pathname: '/', search: '?builder=1' }), { kind: 'builder' });
+});
+
+test('?vm=1 opens the public VM app on a non-VM host (local development); ?vm=1&builder=1 opens the builder', () => {
+  assert.deepEqual(resolveCanalettoRoute({ hostname: 'localhost', pathname: '/', search: '?vm=1' }), { kind: 'vmPublic' });
+  assert.deepEqual(resolveCanalettoRoute({ hostname: 'localhost', pathname: '/', search: '?vm=1&builder=1' }), { kind: 'builder' });
+});
+
+test('main-target hosts are not VM hosts and keep their existing routes', () => {
+  assert.equal(isVmPublicHostname(DIRECTOR_HOSTNAME), false);
+  assert.equal(isVmPublicHostname(CANALETTO_PUBLIC_HOSTNAME), false);
+  assert.deepEqual(resolveCanalettoRoute({ hostname: CANALETTO_PUBLIC_HOSTNAME, pathname: '/', search: '?vm=1' }), { kind: 'landing' });
+  assert.deepEqual(resolveCanalettoRoute({ hostname: DIRECTOR_HOSTNAME, pathname: '/', search: '?builder=1' }), { kind: 'director' });
+});
+
+test('explicit ?live=... still wins on a VM host', () => {
+  assert.deepEqual(resolveCanalettoRoute({ hostname: 'vm.bc-joes.de', pathname: '/', search: '?live=livescore' }), { kind: 'live', view: 'livescore', onPublicDomain: false });
+});
+
+test('firebase.json defines main and vm hosting targets, both serving dist with the SPA rewrite', () => {
+  const config = JSON.parse(readFileSync(path.join(__dirname, '../firebase.json'), 'utf8'));
+  assert.ok(Array.isArray(config.hosting));
+  assert.deepEqual(config.hosting.map((h) => h.target).sort(), ['main', 'vm']);
+  config.hosting.forEach((h) => {
+    assert.equal(h.public, 'dist');
+    assert.deepEqual(h.rewrites, [{ source: '**', destination: '/index.html' }]);
+  });
+  const rc = JSON.parse(readFileSync(path.join(__dirname, '../.firebaserc'), 'utf8'));
+  assert.deepEqual(rc.targets['rack-hub-canaletto'].hosting, { main: ['rack-hub-canaletto'], vm: ['rack-hub-vm'] });
 });
 
 test('normalizeCanalettoPath collapses trailing slashes and empty string to root', () => {

@@ -12,6 +12,7 @@
 // The authoritative summary sheet (JOES_VM_2026.csv) is deliberately NOT
 // loaded here — it is a regression oracle, not a data source.
 
+import { isSeriesUsable } from '../application/builderState.js';
 import { activeSeriesResults, latestKnownGbr } from '../application/nativeSeries.js';
 import { genericSlotDefaults } from '../application/seriesEditor.js';
 import { computeCompetitionStandings, createAliasDisplayNameResolver, createAliasPlayerKeyResolver } from '../application/seriesStandings.js';
@@ -144,3 +145,10 @@ export const playedSlots = (seriesId) => new Set(Object.keys(historicalResultsFo
 
 // Slots holding any result (historical or finalized) — protected in the editor.
 export const slotsWithResults = (seriesId, state) => new Set(Object.keys(activeResultsFor(seriesId, state)));
+
+// PHASE 5: the catalog the public Series projection is built from — every
+// usable series (drafts are never published) with its bundled historical
+// results and public slot names.
+export const publicationCatalog = (state) => seriesEntries(state)
+  .filter((e) => isSeriesUsable(e.definition))
+  .map((e) => ({ id: e.id, definition: e.definition, aliases: e.aliases, historicalResults: e.historicalResults(), slotName: (slot) => slotDisplayName(e, slot) }));

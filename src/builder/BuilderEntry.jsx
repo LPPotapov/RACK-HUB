@@ -8,13 +8,18 @@
 // public archive/landing/OBS routes.
 import { DirectorAuthGate } from '../canaletto/DirectorAuthGate.jsx';
 import TournamentBuilderApp from './TournamentBuilderApp.jsx';
+import { BuilderTabGuard } from './BuilderTabGuard.jsx';
+import { currentVmWorkspace } from '../firebase/vmCloudPaths.js';
 
 export const BUILDER_LOGIN_BRAND = { title: 'RACK HUB', subtitle: 'Tournament Builder' };
 
 const BuilderEntry = () => (
   <div className="theme-vm min-h-screen">
     <DirectorAuthGate brand={BUILDER_LOGIN_BRAND}>
-      <TournamentBuilderApp />
+      {/* PHASE 5 (H1): one editing tab per browser and VM workspace. */}
+      <BuilderTabGuard ws={currentVmWorkspace()}>
+        <TournamentBuilderApp />
+      </BuilderTabGuard>
     </DirectorAuthGate>
   </div>
 );

@@ -26,6 +26,10 @@ const CanalettoLiveEntry = lazy(() => import('./canaletto/live/CanalettoLiveEntr
 // only via `?builder=1` on a non-public host (the public-domain landing/
 // archive branches below return first).
 const BuilderEntry = lazy(() => import('./builder/BuilderEntry.jsx'));
+// Public VM application (vm.bc-joes.de / rack-hub-vm.* / `?vm=1`): its own
+// lazy chunk so later cloud-subscription code never enters the eager bundle.
+const VmPublicEntry = lazy(() => import('./vm/VmPublicEntry.jsx'));
+const VM_PUBLIC_TITLE = 'RACK HUB · Vereinsmeisterschaft';
 
 // Suspense fallbacks, chosen by route TYPE before the lazy chunk has even
 // loaded — resolveCanalettoRoute() already tells us `route.view`, so this
@@ -94,8 +98,18 @@ function App() {
     document.title = CANALETTO_LANDING_TITLE.toUpperCase();
     return <CanalettoLandingPage />;
   }
+  // E. VM hosts (vm.bc-joes.de, rack-hub-vm.*) or `?vm=1` -> the public VM
+  // application. Its own lazy chunk; no director auth gate is mounted.
+  if (route.kind === 'vmPublic') {
+    document.title = VM_PUBLIC_TITLE;
+    return (
+      <Suspense fallback={<DarkLoadingShell />}>
+        <VmPublicEntry />
+      </Suspense>
+    );
+  }
   if (route.kind === 'legacy') return <PoolTournamentApp />;
-  if (params.has('builder')) {
+  if (route.kind === 'builder' || params.has('builder')) {
     return (
       <Suspense fallback={<DarkLoadingShell />}>
         <BuilderEntry />

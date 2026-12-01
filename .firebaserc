@@ -1,5 +1,13 @@
 {
   "projects": {
     "default": "rack-hub-canaletto"
+  },
+  "targets": {
+    "rack-hub-canaletto": {
+      "hosting": {
+        "main": ["rack-hub-canaletto"],
+        "vm": ["rack-hub-vm"]
+      }
+    }
   }
 }

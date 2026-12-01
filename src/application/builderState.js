@@ -99,11 +99,15 @@ export const validateBuilderState = (state) => {
 // Never throws. { state, error, raw }: `error` set (and state = fresh) when
 // stored data exists but cannot be used; the raw text is returned so the UI
 // can offer it for download before discarding.
-export const loadBuilderState = (storage) => {
+// `key` (PHASE 5): the VM test workspace keeps its own browser cache; the
+// default key (production / no workspace) is unchanged. The Phase 4 legacy
+// key is only migrated into the default key.
+export const loadBuilderState = (storage, { key = BUILDER_STORAGE_KEY } = {}) => {
   let raw = null;
   try {
-    raw = storage.getItem(BUILDER_STORAGE_KEY);
+    raw = storage.getItem(key);
     if (raw == null) {
+      if (key !== BUILDER_STORAGE_KEY) return { state: createBuilderState(), error: null, raw: null };
       const legacy = storage.getItem(LEGACY_PHASE4_STORAGE_KEY);
       if (legacy == null) return { state: createBuilderState(), error: null, raw: null };
       raw = legacy;
@@ -122,20 +126,20 @@ export const loadBuilderState = (storage) => {
 };
 
 // Returns true when written. Never throws (storage full/blocked).
-export const saveBuilderState = (storage, state) => {
+export const saveBuilderState = (storage, state, { key = BUILDER_STORAGE_KEY } = {}) => {
   try {
-    storage.setItem(BUILDER_STORAGE_KEY, JSON.stringify(state));
-    storage.removeItem(LEGACY_PHASE4_STORAGE_KEY);
+    storage.setItem(key, JSON.stringify(state));
+    if (key === BUILDER_STORAGE_KEY) storage.removeItem(LEGACY_PHASE4_STORAGE_KEY);
     return true;
   } catch {
     return false;
   }
 };
 
-export const clearBuilderStorage = (storage) => {
+export const clearBuilderStorage = (storage, { key = BUILDER_STORAGE_KEY } = {}) => {
   try {
-    storage.removeItem(BUILDER_STORAGE_KEY);
-    storage.removeItem(LEGACY_PHASE4_STORAGE_KEY);
+    storage.removeItem(key);
+    if (key === BUILDER_STORAGE_KEY) storage.removeItem(LEGACY_PHASE4_STORAGE_KEY);
   } catch {
     // nothing to clear
   }

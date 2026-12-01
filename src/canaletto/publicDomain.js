@@ -34,12 +34,30 @@ export const isCanalettoArchive2026Path = (pathname) => normalizeCanalettoPath(p
 //      landing/event-selector page;
 //   D. elsewhere, `?legacy=1` -> the legacy app, otherwise the director app
 //      (rack-hub-canaletto.web.app's normal behavior, untouched).
+//   E. VM hosts (VM_PUBLIC_HOSTNAMES), or `?vm=1` on any other host for
+//      local development/testing -> the public VM application; on those,
+//      `?builder=1` -> the authenticated Tournament Builder instead. A VM
+//      host never falls through to the Canaletto director app or legacy app.
 export const resolveCanalettoRoute = ({ hostname, pathname, search }) => {
   const params = new URLSearchParams(search ?? '');
   const onPublicDomain = hostname === CANALETTO_PUBLIC_HOSTNAME;
   const explicitLiveView = params.get('live');
   if (explicitLiveView) return { kind: 'live', view: explicitLiveView, onPublicDomain };
   if (onPublicDomain) return { kind: isCanalettoArchive2026Path(pathname) ? 'archive2026' : 'landing' };
+  if (isVmPublicHostname(hostname) || params.get('vm') === '1') {
+    return { kind: params.get('builder') === '1' ? 'builder' : 'vmPublic' };
+  }
   if (params.get('legacy') === '1') return { kind: 'legacy' };
   return { kind: 'director' };
 };
+
+// Hosts served by the `vm` Firebase Hosting target (site rack-hub-vm).
+// The main target's hosts (rack-hub-canaletto.web.app, canaletto.bc-joes.de)
+// must never be listed here.
+export const VM_PUBLIC_HOSTNAMES = Object.freeze([
+  'vm.bc-joes.de',
+  'rack-hub-vm.web.app',
+  'rack-hub-vm.firebaseapp.com'
+]);
+
+export const isVmPublicHostname = (hostname) => VM_PUBLIC_HOSTNAMES.includes(hostname);

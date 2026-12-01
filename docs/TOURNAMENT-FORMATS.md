@@ -41,7 +41,7 @@ Stage configuration should carry the parameters needed by that stage instead of 
 
 ## CURRENT — Native tournament builder (Phase 4)
 
-The `?builder=1` route is a director tool for native tournaments. It is a separate lazy chunk behind the existing `DirectorAuthGate` (`src/builder/BuilderEntry.jsx`), and it has no cloud sync yet. A tournament is a `TournamentDefinition`, which holds the configuration, plus a `TournamentInstance`, which holds the runtime state.
+The `?builder=1` route is a director tool for native tournaments. It is a separate lazy chunk behind the existing `DirectorAuthGate` (`src/builder/BuilderEntry.jsx`). Cloud sync to the VM workspace is optional and explicitly activated (PHASE 5, see `docs/decisions/0006-vm-cloud-workspace.md`). A tournament is a `TournamentDefinition`, which holds the configuration, plus a `TournamentInstance`, which holds the runtime state.
 
 **Known limitations (deliberate):**
 
