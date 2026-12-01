@@ -20,10 +20,22 @@ export const competitionStatusLine = (competition, standings) => {
 
 export const MEDAL_COLORS = { Gold: '#FFD700', Silver: '#C0C0C0', Bronze: '#CD7F32' };
 
-// -> { medal, color } for an engine-awarded medal, else null.
+// Title winners (e.g. a competition's position-1 title) use the VM cyan
+// accent (--cl-gold in .theme-vm).
+export const TITLE_COLOR = '#00EAF2';
+
+// Award highlight for a standings row, derived ONLY from what the Series
+// engine awarded (row.medal / row.title, which it sets only for a COMPLETE
+// competition):
+//   { kind: 'medal', medal, color }  — Gold/Silver/Bronze (takes precedence,
+//                                      so medal styling is never replaced)
+//   { kind: 'title', title, color }  — a title holder without a medal
+//   null                             — no award
 export const podiumStyleFor = (standings, row) => {
-  if (!standings?.complete || !row?.medal || !MEDAL_LABELS.includes(row.medal)) return null;
-  return { medal: row.medal, color: MEDAL_COLORS[row.medal] };
+  if (!standings?.complete || !row) return null;
+  if (row.medal && MEDAL_LABELS.includes(row.medal)) return { kind: 'medal', medal: row.medal, color: MEDAL_COLORS[row.medal] };
+  if (row.title) return { kind: 'title', title: row.title, color: TITLE_COLOR };
+  return null;
 };
 
 // Tabs in the configured competition order (as returned by the engine

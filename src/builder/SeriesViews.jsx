@@ -296,7 +296,8 @@ const StandingsTab = ({ entry, state, selectedId, onSelect }) => {
                     return (
                       <tr
                         key={r.playerKey}
-                        data-medal={podium?.medal || undefined}
+                        data-medal={podium?.kind === 'medal' ? podium.medal : undefined}
+                        data-title={podium?.kind === 'title' ? podium.title : undefined}
                         className="border-t border-canaletto-border text-canaletto-cream"
                         style={podium ? { boxShadow: `inset 3px 0 0 ${podium.color}`, backgroundColor: `${podium.color}14` } : undefined}
                       >

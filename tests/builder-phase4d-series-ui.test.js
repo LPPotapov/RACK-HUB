@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { addSeriesCompetition, addSeriesSlot, createNewSeries } from '../src/application/seriesEditor.js';
 import { computeCompetitionStandings, createAliasDisplayNameResolver, createAliasPlayerKeyResolver } from '../src/application/seriesStandings.js';
-import { competitionStatusLine, competitionTabs, MEDAL_COLORS, podiumStyleFor, selectCompetition, seriesStatusLabel } from '../src/builder/seriesPresentation.js';
+import { competitionStatusLine, competitionTabs, MEDAL_COLORS, podiumStyleFor, TITLE_COLOR, selectCompetition, seriesStatusLabel } from '../src/builder/seriesPresentation.js';
 import { tournamentResultFromBbsExport } from '../src/series/bbsResultsExport.js';
 import { VM2026_TOURNAMENT_IDS as T, vm2026Series } from '../src/series/vm2026.js';
 import { vm2026PlayerAliases } from '../src/series/vm2026PlayerAliases.js';
@@ -63,10 +63,11 @@ test('completed medal competitions get Gold/Silver/Bronze from the engine; runni
       return;
     }
     standings.rows.forEach((r, i) => {
-      assert.deepEqual(styled[i], r.medal ? { medal: r.medal, color: MEDAL_COLORS[r.medal] } : null, `${competition.name} row ${i + 1}`);
+      const expected = r.medal ? { kind: 'medal', medal: r.medal, color: MEDAL_COLORS[r.medal] } : r.title ? { kind: 'title', title: r.title, color: TITLE_COLOR } : null;
+      assert.deepEqual(styled[i], expected, `${competition.name} row ${i + 1}`);
     });
     if (competition.awardConfig?.medalPositions >= 3) {
-      assert.deepEqual(styled.slice(0, 3).map((x) => x.color), ['#FFD700', '#C0C0C0', '#CD7F32']);
+      assert.deepEqual(styled.slice(0, 3).map((x) => x.color), ['#FFD700', '#C0C0C0', '#CD7F32'], 'medal colours preserved');
       assert.ok(styled.slice(3).every((x) => x === null));
     }
   });
@@ -95,4 +96,36 @@ test('the presentation never infers a medal the engine did not award', () => {
   const standings = { complete: true, rows: [{ position: 1, medal: null }] };
   assert.equal(podiumStyleFor(standings, standings.rows[0]), null);
   assert.equal(podiumStyleFor({ complete: false }, { position: 1, medal: 'Gold' }), null);
+});
+
+test('title winner: highlighted only when the engine awarded the title (complete)', () => {
+  const joes = vm2026Series().competitions.find((c) => c.awardConfig?.title && !c.awardConfig?.medalPositions);
+  assert.ok(joes, 'VM has a title-only competition');
+  // Running (historical VM: 5/7 events): no title, no highlight.
+  const running = computeCompetitionStandings(joes, HISTORICAL, OPTS);
+  assert.equal(running.complete, false);
+  assert.ok(running.rows.every((r) => podiumStyleFor(running, r) === null));
+  // Complete: supply a result for every missing event (synthetic), engine awards the title.
+  const fake = (id) => ({ tournamentId: id, name: id, date: '2026-12-01', standings: running.rows.slice(0, 3).map((r, i) => ({ placement: i + 1, playerId: r.playerKey, player: r.player, eventScore: 50 - i * 10, prestige: 10, placementPoints: 3 - i })) });
+  const results = { ...HISTORICAL, ...Object.fromEntries(running.missingTournamentIds.map((id) => [id, fake(id)])) };
+  const done = computeCompetitionStandings(joes, results, OPTS);
+  assert.equal(done.complete, true);
+  const styled = done.rows.map((r) => podiumStyleFor(done, r));
+  assert.deepEqual(styled[0], { kind: 'title', title: joes.awardConfig.title, color: TITLE_COLOR });
+  assert.equal(done.rows[0].title, joes.awardConfig.title, 'derived from the engine award');
+  assert.ok(styled.slice(1).every((x) => x === null), 'rest of the table unchanged');
+});
+
+test('title presentation is generic and never inferred from placement', () => {
+  // Any competition: position 1 without an engine title gets nothing.
+  assert.equal(podiumStyleFor({ complete: true }, { position: 1, title: null, medal: null }), null);
+  // A future title-only competition with a different name works the same way.
+  assert.deepEqual(podiumStyleFor({ complete: true }, { position: 1, title: 'Club Champion' }), { kind: 'title', title: 'Club Champion', color: TITLE_COLOR });
+  // Title + medal on the same row keeps the medal styling.
+  assert.equal(podiumStyleFor({ complete: true }, { position: 1, title: 'Champ', medal: 'Gold' }).kind, 'medal');
+  // Not complete: nothing, even if fields were present.
+  assert.equal(podiumStyleFor({ complete: false }, { position: 1, title: 'Champ' }), null);
+  // The component has no competition-name check.
+  const views = readFileSync(new URL('../src/builder/SeriesViews.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(views.slice(views.indexOf('const StandingsTab'), views.indexOf('export const SeriesDetail')), /Joe/);
 });
